@@ -16,6 +16,11 @@ import jakarta.persistence.Table;
 @Table(name = "clover_oauth_credentials")
 public class CloverOAuthCredential {
 
+    @jakarta.persistence.Column(name="sale_snapshots_backfilled", nullable=false)
+    private boolean saleSnapshotsBackfilled;
+    public boolean isSaleSnapshotsBackfilled() { return saleSnapshotsBackfilled; }
+    public void markSaleSnapshotsBackfilled() { saleSnapshotsBackfilled = true; }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

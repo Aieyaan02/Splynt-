@@ -60,6 +60,7 @@ public class SecurityConfig {
                                 HttpMethod.POST,
                                 "/api/public/inquiries",
                                 "/api/integrations/clover/webhook",
+                                "/api/integrations/clover/webhooks",
                                 "/api/auth/password-reset/request",
                                 "/api/auth/password-reset/confirm",
                                 "/api/auth/email-verification/request",

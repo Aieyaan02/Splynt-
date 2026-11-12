@@ -101,6 +101,16 @@ public class CloverInventoryClient {
                 + fromInclusive + "&filter=createdTime<" + untilExclusive);
     }
 
+    public JsonNode getOrder(Long storeId, String orderId) {
+        if (!orderId.matches("[A-Za-z0-9_-]{1,64}")) throw new IllegalArgumentException("Invalid order ID");
+        try { return executeGet(storeId, "/v3/merchants/{merchantId}/orders/" + orderId); }
+        catch (IllegalStateException failure) {
+            if (failure.getCause() instanceof RestClientResponseException response && response.getStatusCode().value()==404)
+                return new tools.jackson.databind.json.JsonMapper().createObjectNode().put("id",orderId).put("deletedTimestamp",System.currentTimeMillis());
+            throw failure;
+        }
+    }
+
     public JsonNode getOrderLines(Long storeId, String orderId) {
         if (!orderId.matches("[A-Za-z0-9_-]{1,64}")) throw new IllegalStateException("Invalid Clover order identifier");
         return getAllPages(storeId, "/v3/merchants/{merchantId}/orders/" + orderId + "/line_items");

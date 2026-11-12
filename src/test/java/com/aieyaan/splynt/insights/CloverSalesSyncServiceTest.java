@@ -103,4 +103,74 @@ class CloverSalesSyncServiceTest {
         assertEquals("oz", CloverSalesSyncService.quantityUnit(json.readTree("{\"unitName\":\" OZ \"}")));
     }
 
+
+    @Autowired SaleLineItemRepository snapshots;
+    @Autowired StockSnapshotRepository stocks;
+    @Autowired StockSnapshotService stockRecorder;
+    @Test void saleSnapshotsUseLineFieldsAndKeepUnmatchedItemsWithoutCrossStoreLinking() {
+        when(client.getOrderLines(store.getId(), "order1")).thenReturn(json.readTree("""
+            {"elements":[
+              {"id":"line1","name":"Old coffee","sku":"OLD-SKU","price":125,"item":{"id":"item1","name":"New coffee","sku":"NEW-SKU","price":999}},
+              {"id":"line2","name":"Deleted snack","price":200,"item":{"id":"missing"}}
+            ]}
+            """));
+        sync.synchronize(store.getId()); sync.synchronize(store.getId());
+        var rows=snapshots.findAllByStoreIdAndSoldAtGreaterThanEqualOrderBySoldAtAsc(store.getId(),OffsetDateTime.now().minusDays(90));
+        assertEquals(2,rows.size());
+        var matched=rows.stream().filter(x->x.getProductId()!=null).findFirst().orElseThrow();
+        assertEquals(product.getId(),matched.getProductId());
+        assertEquals("Old coffee",matched.getItemNameSnapshot());
+        assertEquals("OLD-SKU",matched.getSkuSnapshot());
+        assertEquals(125L,matched.getUnitPriceCentsSnapshot());
+        var unmatched=rows.stream().filter(x->x.getProductId()==null).findFirst().orElseThrow();
+        assertEquals("Deleted snack",unmatched.getItemNameSnapshot());
+        assertNull(unmatched.getSkuSnapshot());
+        orders("REFUNDED"); sync.synchronize(store.getId());
+        assertTrue(snapshots.findAllByStoreIdAndSoldAtGreaterThanEqualOrderBySoldAtAsc(store.getId(),OffsetDateTime.now().minusDays(90)).isEmpty());
+    }
+    @Test void absentSaleSnapshotFieldsAreNotInventedFromCurrentCatalog() {
+        sync.synchronize(store.getId());
+        var row=snapshots.findAllByStoreIdAndSoldAtGreaterThanEqualOrderBySoldAtAsc(store.getId(),OffsetDateTime.now().minusDays(90)).getFirst();
+        assertNull(row.getItemNameSnapshot()); assertNull(row.getSkuSnapshot()); assertNull(row.getUnitPriceCentsSnapshot());
+    }
+    @Test void dailySnapshotsAreIdempotentAndUnknownStockIsNotZero() {
+        var time=java.time.Instant.parse("2026-01-10T12:00:00Z");
+        stockRecorder.record(store.getId(),time);
+        product.reconcileStock(BigDecimal.valueOf(7)); products.saveAndFlush(product);
+        stockRecorder.record(store.getId(),time.plusSeconds(60));
+        var first=stocks.findAllByStoreIdAndSnapshotDateGreaterThanEqual(store.getId(),java.time.LocalDate.of(2026,1,1));
+        assertEquals(1,first.size()); assertEquals(0,BigDecimal.TEN.compareTo(first.getFirst().getQuantity()));
+        product.markStockUnknown(); products.saveAndFlush(product);
+        stockRecorder.record(store.getId(),time.plusSeconds(86400));
+        var rows=stocks.findAllByStoreIdAndSnapshotDateGreaterThanEqual(store.getId(),java.time.LocalDate.of(2026,1,1));
+        assertEquals(2,rows.size()); assertEquals(1,rows.stream().filter(x->x.getQuantity()==null).count());
+    }
+
+    @Test void existingCursorGetsOneTimeNinetyDaySnapshotBackfill() {
+        var c=credentials.findByStoreId(store.getId()).orElseThrow();
+        c.markSalesSynchronized(OffsetDateTime.now().minusHours(1),OffsetDateTime.now().minusDays(90),0);
+        sync.synchronize(store.getId());
+        var cursor=org.mockito.ArgumentCaptor.forClass(Long.class);
+        verify(client).getOrdersModifiedSince(eq(store.getId()),cursor.capture());
+        assertTrue(cursor.getValue()<OffsetDateTime.now().minusDays(89).toInstant().toEpochMilli());
+        assertTrue(c.isSaleSnapshotsBackfilled());
+    }
+    @Test void customSaleWithoutCatalogReferenceIsRetainedAsUnmatched() {
+        when(client.getOrderLines(store.getId(),"order1")).thenReturn(json.readTree("""
+            {"elements":[{"id":"custom1","name":"Custom sale","price":150}]}
+            """));
+        sync.synchronize(store.getId());
+        var rows=snapshots.findAllByStoreIdAndSoldAtGreaterThanEqualOrderBySoldAtAsc(store.getId(),OffsetDateTime.now().minusDays(90));
+        assertEquals(1,rows.size()); assertNull(rows.getFirst().getProductId());
+        assertEquals("Custom sale",rows.getFirst().getItemNameSnapshot());
+    }
+    @Test void targetedOrderEventsReuseImporterAndDoNotAdvanceHistoryCursor() {
+        when(client.getOrder(store.getId(),"order1")).thenReturn(json.readTree("{\"id\":\"order1\",\"paymentState\":\"PAID\",\"createdTime\":"+OffsetDateTime.now().minusDays(2).toInstant().toEpochMilli()+"}"));
+        sync.synchronizeOrder(store.getId(),"order1","UPDATE"); sync.synchronizeOrder(store.getId(),"order1","UPDATE");
+        assertEquals(2,snapshots.findAllByStoreIdAndSoldAtGreaterThanEqualOrderBySoldAtAsc(store.getId(),OffsetDateTime.now().minusDays(90)).size());
+        assertNull(credentials.findByStoreId(store.getId()).orElseThrow().getSalesSyncedAt());
+        when(client.getOrder(store.getId(),"order1")).thenReturn(json.readTree("{\"id\":\"order1\",\"deletedTimestamp\":123}"));
+        sync.synchronizeOrder(store.getId(),"order1","DELETE");
+        assertTrue(snapshots.findAllByStoreIdAndSoldAtGreaterThanEqualOrderBySoldAtAsc(store.getId(),OffsetDateTime.now().minusDays(90)).isEmpty());
+    }
 }

@@ -35,8 +35,9 @@ export function CloverAutoSync({ storeId, canManage, onSynchronized }: CloverAut
             } finally { pending = false; }
         }
         void refresh();
-        const interval = window.setInterval(() => void refresh(), 10_000);
-        return () => { cancelled = true; window.clearInterval(interval); };
+        const interval = window.setInterval(() => void refresh(), 60_000);
+        window.addEventListener("focus", refresh);
+        return () => { cancelled = true; window.clearInterval(interval); window.removeEventListener("focus", refresh); };
     }, [storeId]);
 
     async function connect() {

@@ -14,7 +14,7 @@ public class CloverSyncScheduler {
         this.credentials = credentials; this.jobs = jobs;
     }
     @Scheduled(initialDelayString = "${splynt.integrations.clover.sync-initial-delay:10000}",
-            fixedDelayString = "${splynt.integrations.clover.sync-interval:60000}")
+            fixedDelayString = "${splynt.integrations.clover.sync-interval:3600000}")
     public void synchronizeConnectedStores() {
         for (var connection : credentials.findAllByStoreIdIsNotNull()) {
             if (!connection.isConnected()) continue;
