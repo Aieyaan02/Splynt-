@@ -60,7 +60,11 @@ public class CloverOAuthController {
             destination = "/?clover=connected&store=" + storeId + "#/app";
         } catch (RuntimeException failure) {
             // Never put provider response bodies, codes or credentials into URLs/logs.
-            org.slf4j.LoggerFactory.getLogger(getClass()).warn("Clover connection failed ({})", failure.getClass().getSimpleName());
+            String location = java.util.Arrays.stream(failure.getStackTrace())
+                    .filter(frame -> frame.getClassName().equals(CloverConnectionService.class.getName()))
+                    .findFirst().map(frame -> frame.getMethodName() + ":" + frame.getLineNumber()).orElse("callback");
+            org.slf4j.LoggerFactory.getLogger(getClass()).warn("Clover connection failed ({}, {})",
+                    failure.getClass().getSimpleName(), location);
             destination = "/?clover=failed#/app";
         }
         return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create(destination))

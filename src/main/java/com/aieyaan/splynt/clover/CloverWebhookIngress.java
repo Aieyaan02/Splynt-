@@ -24,9 +24,10 @@ public class CloverWebhookIngress {
    if(!merchant.getKey().matches("[A-Za-z0-9_-]{1,64}")||!merchant.getValue().isArray())throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
    for(var event:merchant.getValue()){
     String object=event.path("objectId").asText("");String type=event.path("type").asText("");long time=event.path("ts").asLong(0);
+    if(object.matches("[A-Z]{1,2}:[A-Za-z0-9_-]{1,64}")) org.slf4j.LoggerFactory.getLogger(getClass()).info("Clover webhook event category: {}",object.substring(0,object.indexOf(':')));
     if(!object.matches("[A-Z]{1,2}:[A-Za-z0-9_-]{1,64}")||!Set.of("CREATE","UPDATE","DELETE").contains(type)||time<=0||time>System.currentTimeMillis()+300000)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     if(events.size()>=1000)throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
-    if(object.startsWith("I:")||object.startsWith("IC:")||object.startsWith("IG:")||object.startsWith("IM:")||object.startsWith("O:")||object.equals("A:"+app))events.add(new CloverWebhookQueue.Event(merchant.getKey(),object,type,time));
+    if(object.startsWith("IS:")||object.startsWith("I:")||object.startsWith("IC:")||object.startsWith("IG:")||object.startsWith("IM:")||object.startsWith("O:")||object.equals("A:"+app))events.add(new CloverWebhookQueue.Event(merchant.getKey(),object,type,time));
    }
   }
   queue.enqueue(events); // Durable receipt only; REST calls run in the worker, never in this request.

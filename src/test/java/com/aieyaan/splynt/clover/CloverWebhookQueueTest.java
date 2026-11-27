@@ -42,6 +42,28 @@ class CloverWebhookQueueTest {
   queue.process(ids.getFirst());queue.process(ids.getFirst());
   verify(inventory,times(1)).run(c.getStoreId());verifyNoInteractions(sales);
  }
+ @Test void stockChangeReceiptQueuesExistingInventoryPathAndDeduplicates(){
+  var c=connection();var body=payload(c.getMerchantId(),"IS:stock123");
+  ingress.receive("queue-test-auth",body);ingress.receive("queue-test-auth",body);
+  verifyNoInteractions(inventory,sales);var ids=jobs(c.getStoreId());assertEquals(1,ids.size());
+  queue.process(ids.getFirst());queue.process(ids.getFirst());
+  verify(inventory,times(1)).run(c.getStoreId());verifyNoInteractions(sales);
+  assertEquals("DONE",db.queryForObject("select state from clover_webhook_jobs where id=?",String.class,ids.getFirst()));
+ }
+ @Test void importerDoesNotInheritInboxTransactionAndMerchantsStayIsolated(){
+  var first=connection();var second=connection();
+  when(inventory.run(first.getStoreId())).thenAnswer(call -> {
+   assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive(),
+    "Importer must own its transaction so OAuth refresh cannot wait on inbox locks");
+   return null;
+  });
+  ingress.receive("queue-test-auth",payload(first.getMerchantId(),"IS:sharedItem"));
+  ingress.receive("queue-test-auth",payload(second.getMerchantId(),"IS:sharedItem"));
+  queue.process(jobs(first.getStoreId()).getFirst());
+  verify(inventory).run(first.getStoreId());verify(inventory,never()).run(second.getStoreId());
+  assertEquals("PENDING",db.queryForObject("select state from clover_webhook_jobs where store_id=?",String.class,second.getStoreId()));
+  queue.process(jobs(second.getStoreId()).getFirst());verify(inventory).run(second.getStoreId());
+ }
  @Test void orderUsesExistingSalesImporterWithoutTriggeringInventory(){
   var c=connection();var body=payload(c.getMerchantId(),"O:order123");ingress.receive("queue-test-auth",body);
   var id=jobs(c.getStoreId()).getFirst();queue.process(id);queue.process(id);
