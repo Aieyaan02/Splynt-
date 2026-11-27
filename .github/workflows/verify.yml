@@ -58,6 +58,9 @@ jobs:
           ./mvnw --batch-mode --no-transfer-progress clean test
           -Dtest=CloverWebhookQueueTest,CloverWebhookTest,AccountDeletionHttpTest,CloverConnectionIntegrationTest,PlatformSecurityTest,PlatformHttpTest,PlatformBootstrapTest,InquiryEmailQueueTest,CloverSalesBackfillServiceTest,AccountRecoveryMaintenanceTest,AccountRecoveryHttpTest,AccountEmailQueueTest,AccountActionServiceTest,PasswordChangeHttpTest,InventoryIdempotencyTest,StoreSettingsHttpTest,ProductSettingsHttpTest,DecimalInventoryHttpTest,CloverImportReviewHttpTest,AdviceHttpTest,AdviceConcurrencyTest,CloverSalesSyncServiceTest,StoreOnboardingAcceptanceTest
           -Dspring.datasource.url=jdbc:postgresql://localhost:5432/splynt_test
+          -Dspring.test.context.cache.maxSize=8
+          -Dspring.datasource.hikari.maximum-pool-size=4
+          -Dspring.datasource.hikari.minimum-idle=0
           -Dspring.datasource.username=splynt_test
           -Dspring.datasource.password=ci-only-password
           -Dspring.jpa.hibernate.ddl-auto=validate

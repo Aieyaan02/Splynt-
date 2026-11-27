@@ -34,11 +34,22 @@ class PlatformHttpTest {
         mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         String suffix=UUID.randomUUID().toString();
         var org=organizations.saveAndFlush(new Organization("Monitoring shop",suffix));
+        for(int i=0;i<25;i++) stores.save(new Store(org,"Earlier store "+i,suffix+"-"+i));
+        stores.flush();
         store=stores.saveAndFlush(new Store(org,"Monitoring store",suffix));
         owner=users.saveAndFlush(new AppUser("owner-"+suffix+"@example.com","private-password-hash","Shop","Owner"));
         memberships.saveAndFlush(new OrganizationMembership(org,owner,MembershipRole.OWNER));
         admin=new AppUser("admin-"+suffix+"@example.com","admin-private-hash","Platform","Owner");admin.markEmailVerified();admin=users.saveAndFlush(admin);
         db.update("insert into platform_admin(singleton,user_id) values (1,?)",admin.getId());
+    }
+    // Other integration tests can leave committed fixtures in the shared PostgreSQL database.
+    // Locate this test's store across pages instead of assuming it is among the first 25.
+    private Optional<PlatformService.StoreRow> monitoredStore(boolean attentionOnly) {
+        for (int page=0;;page++) {
+            var result=service.stores(page,attentionOnly);
+            var match=result.items().stream().filter(row->row.id()==store.getId()).findFirst();
+            if(match.isPresent() || (long)(page+1)*result.size()>=result.total()) return match;
+        }
     }
     @Test void dedicatedAdminCanReadAllViewsButStoreOwnerAndAnonymousCannot() throws Exception {
         for(String endpoint:List.of("overview","stores","users","organizations")) {
@@ -66,16 +77,16 @@ class PlatformHttpTest {
         credentials.saveAndFlush(connection);
         String body=mvc.perform(get("/api/platform/stores").with(jwt().jwt(j->j.subject(admin.getId().toString()).claim("platform_mfa",true)))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertFalse(body.contains("PRIVATE_"));assertFalse(body.contains("merchant-"));assertFalse(body.contains("accessToken"));
-        var row=service.stores(0,false).items().stream().filter(s->s.id()==store.getId()).findFirst().orElseThrow();
+        var row=monitoredStore(false).orElseThrow();
         assertNotNull(row.lastFailedSync());assertNotNull(row.lastSuccessfulSync());assertEquals(11,row.lastImportedProducts());assertEquals(12,row.lastReceivedProducts());assertEquals("CONNECTED",row.connectionStatus());assertTrue(row.attention().isEmpty());
     }
     @Test void attentionFlagsMissingAndStaleSyncsButExcludesInactiveStores() {
-        assertTrue(service.stores(0,true).items().stream().anyMatch(s->s.id()==store.getId()));
+        assertTrue(monitoredStore(true).isPresent());
         var c=new CloverOAuthCredential("merchant-"+UUID.randomUUID(),"token","refresh",null,null);c.assignStore(store.getId());
         c.recordInventoryReview(new CloverSyncResponse("merchant",0,0,0,0,OffsetDateTime.now().minusDays(2),0,List.of()));credentials.saveAndFlush(c);
-        assertTrue(service.stores(0,true).items().stream().filter(s->s.id()==store.getId()).findFirst().orElseThrow().attention().contains("Inventory older than 24 hours"));
+        assertTrue(monitoredStore(true).orElseThrow().attention().contains("Inventory older than 24 hours"));
         db.update("update stores set active=false where id=?",store.getId());
-        assertFalse(service.stores(0,true).items().stream().anyMatch(s->s.id()==store.getId()));
+        assertFalse(monitoredStore(true).isPresent());
     }
     @Test void activityIsRecordedAndThrottledAndUserDtoDoesNotExposePasswords() throws Exception {
         var token=jwt().jwt(j->j.subject(admin.getId().toString()).claim("platform_mfa",true));
