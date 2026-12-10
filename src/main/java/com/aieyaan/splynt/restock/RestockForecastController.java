@@ -73,18 +73,23 @@ public class RestockForecastController {
         long total = db.queryForObject("select count(*) from (select e.product_id " + eligible + ") eligible_products",
                 Long.class, storeId, end.minusDays(WINDOW_DAYS), end);
         var suggestions = db.query("""
-            select e.product_id, sum(e.units) as units
-            from sales_events e join products p on p.id=e.product_id and p.store_id=e.store_id
-            where e.store_id=? and e.occurred_at>=? and e.occurred_at<? and p.active=true and p.source='CLOVER'
+            with sales as (
+                select e.product_id, sum(e.units) as units
+                from sales_events e
+                where e.store_id=? and e.occurred_at>=? and e.occurred_at<?
+                group by e.product_id
+                having count(distinct cast(e.occurred_at as date))>=3
+                   and sum(case when e.quantity_unit='items' then 0 else 1 end)=0
+            )
+            select sales.product_id, sales.units
+            from sales join products p on p.id=sales.product_id
+            where p.active=true and p.source='CLOVER'
               and (p.stock_known=false or p.quantity <= p.reorder_level)
-            group by e.product_id
-            having count(distinct cast(e.occurred_at as date))>=3
-               and sum(case when e.quantity_unit='items' then 0 else 1 end)=0
             order by case when p.stock_known=true and p.quantity<=0 then 0
                           when p.stock_known=true then 1 else 2 end,
-                     case when p.stock_known=true and sum(e.units)>0
-                          then p.quantity / sum(e.units) else null end asc nulls last,
-                     sum(e.units) desc, e.product_id asc
+                     case when p.stock_known=true and sales.units>0
+                          then p.quantity / sales.units else null end asc nulls last,
+                     sales.units desc, sales.product_id asc
             limit ? offset ?
             """, (rs, row) -> {
                 BigDecimal units = rs.getBigDecimal("units");
