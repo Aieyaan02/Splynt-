@@ -123,9 +123,14 @@ class PlatformHttpTest {
     @Test void totalsAndPaginationAreBounded() throws Exception {
         assertEquals(db.queryForObject("select count(*) from organizations",Long.class),service.overview().organizations());
         assertEquals(db.queryForObject("select count(*) from app_users",Long.class),service.overview().users());
+        long usersBefore = db.queryForObject("select count(*) from app_users",Long.class);
         for(int i=0;i<27;i++) users.save(new AppUser(UUID.randomUUID()+"@example.com","hash","Test","User"));users.flush();
+        long expectedTotal = usersBefore + 27;
         assertEquals(25,service.users(0).items().size());assertTrue(service.users(0).hasMore());
-        assertTrue(service.users(1).items().size()>0);assertFalse(service.users(1).hasMore());
+        assertEquals(expectedTotal,service.users(0).total());
+        assertEquals((int)Math.min(25,expectedTotal - 25),service.users(1).items().size());
+        assertEquals(expectedTotal,service.users(1).total());
+        assertEquals(expectedTotal > 50,service.users(1).hasMore());
         mvc.perform(get("/api/platform/users?page=-1").with(jwt().jwt(j->j.subject(admin.getId().toString()).claim("platform_mfa",true)))).andExpect(status().isBadRequest());
     }
 }
