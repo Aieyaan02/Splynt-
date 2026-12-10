@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.PageRequest;
 
 import com.aieyaan.splynt.inventory.dto.InventoryChangeRequest;
 import com.aieyaan.splynt.inventory.dto.InventoryMovementResponse;
@@ -110,22 +111,29 @@ public class InventoryService {
     }
 
     @Transactional(readOnly = true)
-    public List<InventoryMovementResponse> getMovementHistory(
-            Long storeId,
-            Long productId) {
+    public com.aieyaan.splynt.common.PageResult<InventoryMovementResponse> getMovementHistory(
+            Long storeId, Long productId, int page, int size) {
+        if (page < 0 || page > 100_000 || size < 1 || size > 100)
+            throw new IllegalArgumentException("Page must be non-negative and size must be 1–100");
 
         // Archived products retain readable inventory history.
         productRepository.findByStoreIdAndId(storeId, productId)
                 .orElseThrow(() -> new ProductNotFoundException("Product was not found in this store"));
 
-        return movementRepository
-                .findAllByProduct_Store_IdAndProduct_IdOrderByCreatedAtDesc(
-                        storeId,
-                        productId
+        var items = movementRepository
+                .findByProduct_Store_IdAndProduct_IdOrderByCreatedAtDesc(
+                        storeId, productId, PageRequest.of(page, size)
                 )
                 .stream()
                 .map(InventoryMovementResponse::from)
                 .toList();
+        return com.aieyaan.splynt.common.PageResult.of(items, page, size,
+                movementRepository.countByProduct_Store_IdAndProduct_Id(storeId, productId));
+    }
+
+    /** Internal compatibility helper for non-HTTP callers; API callers must use the paged overload. */
+    public List<InventoryMovementResponse> getMovementHistory(Long storeId, Long productId) {
+        return getMovementHistory(storeId, productId, 0, 100).items();
     }
 
     private String requestReference(Long storeId, Long productId, String id) {

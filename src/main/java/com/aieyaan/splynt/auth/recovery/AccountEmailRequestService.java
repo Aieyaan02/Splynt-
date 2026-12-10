@@ -29,8 +29,7 @@ public class AccountEmailRequestService {
         guard.lock().orElseThrow(() -> new IllegalStateException("Account email is temporarily unavailable."));
         var now = OffsetDateTime.now();
         requests.deleteExpired(now.minusHours(1));
-        if (requests.countByCreatedAtAfter(now.minusMinutes(1)) >= 20
-                || requests.countByEmailHashAndCreatedAtAfter(hash, now.minusHours(1)) >= 3) return;
+        if (requests.countByEmailHashAndCreatedAtAfter(hash, now.minusHours(1)) >= 3) return;
         requests.saveAndFlush(new AccountEmailRequest(hash, now));
         users.findByEmailIgnoreCase(normalized).filter(u -> u.isEnabled()
                 && !(purpose == AccountActionToken.Purpose.VERIFY_EMAIL && u.isEmailVerified()))

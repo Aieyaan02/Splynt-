@@ -225,7 +225,7 @@ class ProductControllerTest {
     void returnsNotFoundForMissingStore()
             throws Exception {
 
-        when(productService.getActiveProducts(999L))
+        when(productService.getActiveProducts(999L, 0, 50))
                 .thenThrow(new StoreNotFoundException(
                         "Active store with ID 999 was not found"
                 ));

@@ -19,6 +19,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 
 import com.aieyaan.splynt.product.dto.CreateProductRequest;
 import com.aieyaan.splynt.product.dto.ProductResponse;
@@ -39,6 +41,53 @@ class ProductServiceTest {
 
     @InjectMocks
     private ProductService productService;
+
+    @Test
+    void productListEndpointsNeverLoadTheFullCatalog() {
+        Store store = mock(Store.class);
+        when(store.isActive()).thenReturn(true);
+        when(storeRepository.findById(10L)).thenReturn(Optional.of(store));
+        when(productRepository.findAttentionByStoreId(10L, org.springframework.data.domain.PageRequest.of(0, 50)))
+                .thenReturn(java.util.List.of());
+        when(productRepository.countAttentionByStoreId(10L)).thenReturn(0L);
+        when(productRepository.findActiveBoundedByStoreId(10L, org.springframework.data.domain.PageRequest.of(0, 50))).thenReturn(java.util.List.of());
+        when(productRepository.findArchivedBoundedByStoreId(10L, org.springframework.data.domain.PageRequest.of(0, 50))).thenReturn(java.util.List.of());
+        when(productRepository.findLowStockBoundedByStoreId(10L, org.springframework.data.domain.PageRequest.of(0, 50))).thenReturn(java.util.List.of());
+        when(productRepository.searchActiveCatalog(any(), any(), any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(java.util.List.of(), org.springframework.data.domain.PageRequest.of(0, 50), 0));
+        when(productRepository.countActiveByStoreId(10L)).thenReturn(0L);
+        when(productRepository.countLowStockByStoreId(10L)).thenReturn(0L);
+        when(productRepository.countStockedByStoreId(10L)).thenReturn(0L);
+        when(productRepository.countUnknownStockByStoreId(10L)).thenReturn(0L);
+        when(productRepository.sumInventoryValueByStoreId(10L)).thenReturn(BigDecimal.ZERO);
+        when(productRepository.hasImportedProductsByStoreId(10L)).thenReturn(false);
+        when(productRepository.hasPartialInventoryValueByStoreId(10L)).thenReturn(false);
+        when(productRepository.findActiveCategories(10L, org.springframework.data.domain.PageRequest.of(0, 50)))
+                .thenReturn(java.util.List.of());
+        when(productRepository.findActiveCategories(10L, org.springframework.data.domain.PageRequest.of(0, 100)))
+                .thenReturn(java.util.List.of());
+        when(productRepository.countActiveCategories(10L)).thenReturn(0L);
+
+        var result = productService.getAttentionProducts(10L, 0, 50);
+        productService.getActiveProducts(10L, 0, 50);
+        productService.getArchivedProducts(10L, 0, 50);
+        productService.getLowStockProducts(10L, 0, 50);
+        productService.getCategories(10L, 0, 50);
+        productService.getCatalog(10L, 0, 50, "", "all", "");
+
+        assertEquals(0, result.totalItems());
+        assertEquals(false, result.hasMore());
+        verify(productRepository).findAttentionByStoreId(10L, org.springframework.data.domain.PageRequest.of(0, 50));
+        verify(productRepository).findActiveBoundedByStoreId(10L, org.springframework.data.domain.PageRequest.of(0, 50));
+        verify(productRepository).findArchivedBoundedByStoreId(10L, org.springframework.data.domain.PageRequest.of(0, 50));
+        verify(productRepository).findLowStockBoundedByStoreId(10L, org.springframework.data.domain.PageRequest.of(0, 50));
+        verify(productRepository).searchActiveCatalog(any(), any(), any(), any(), any(), any(Pageable.class));
+        verify(productRepository).findActiveCategories(10L, org.springframework.data.domain.PageRequest.of(0, 50));
+        verify(productRepository).findActiveCategories(10L, org.springframework.data.domain.PageRequest.of(0, 100));
+        verify(productRepository, never()).findAll();
+        verify(productRepository, never()).findAllByStoreIdAndActiveTrueOrderByNameAsc(10L);
+        verify(productRepository, never()).findActiveByStoreIdAndIdIn(any(), any());
+    }
 
     @Test
     void createsProductForStoreAndNormalizesText() {

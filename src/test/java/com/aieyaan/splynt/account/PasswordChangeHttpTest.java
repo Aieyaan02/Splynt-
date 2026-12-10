@@ -103,7 +103,7 @@ class PasswordChangeHttpTest {
         mvc.perform(post("/api/me/password").header("Authorization", "Bearer " + token)
                 .contentType("application/json").content(body("old-password-123", "new-password-456")))
                 .andExpect(status().isNoContent());
-        stale.recordSuccessfulLogin();
+        stale.updateName("Stale", "Profile");
         assertThrows(org.springframework.dao.OptimisticLockingFailureException.class, () -> users.saveAndFlush(stale));
         var current = users.findById(user.getId()).orElseThrow();
         assertTrue(encoder.matches("new-password-456", current.getPasswordHash()));

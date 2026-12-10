@@ -29,6 +29,8 @@ class PlatformHttpTest {
     @Autowired OrganizationMembershipRepository memberships;
     @Autowired CloverOAuthCredentialRepository credentials;
     @Autowired PlatformService service;
+    @Autowired jakarta.persistence.EntityManager entityManager;
+    @Autowired com.aieyaan.splynt.security.JwtTokenService jwtTokens;
     MockMvc mvc; AppUser admin, owner; Store store;
     @BeforeEach void setup() {
         mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
@@ -70,6 +72,28 @@ class PlatformHttpTest {
         db.update("delete from platform_admin");
         mvc.perform(get("/api/platform/overview").with(jwt().jwt(j->j.subject(admin.getId().toString()).claim("platform_mfa",true).claim("credential_version",admin.getCredentialVersion())))).andExpect(status().isForbidden());
     }
+    @Test void suspensionPreventsAStaleLoginWriteAndRevokesExistingTokens() throws Exception {
+        var adminToken=jwt().jwt(j->j.subject(admin.getId().toString()).claim("platform_mfa",true));
+        var ownerToken=jwtTokens.generateAccessToken(owner).value();
+        long ownerId=owner.getId();
+        long credentialVersion=owner.getCredentialVersion();
+        long entityVersion=db.queryForObject("select version from app_users where id=?",Long.class,ownerId);
+        String path="/api/platform/users/"+ownerId+"/moderation";
+
+        mvc.perform(post(path).with(adminToken).contentType("application/json")
+                .content("{\"action\":\"SUSPEND\"}")).andExpect(status().isNoContent());
+        assertEquals(entityVersion+1,db.queryForObject("select version from app_users where id=?",Long.class,ownerId));
+        assertEquals(0,users.recordLoginIfCredentialsAreCurrent(ownerId,credentialVersion,OffsetDateTime.now()));
+        entityManager.clear();
+        mvc.perform(get("/api/me").header("Authorization","Bearer "+ownerToken)).andExpect(status().isUnauthorized());
+
+        mvc.perform(post(path).with(adminToken).contentType("application/json")
+                .content("{\"action\":\"RESTORE\"}")).andExpect(status().isNoContent());
+        assertEquals(entityVersion+2,db.queryForObject("select version from app_users where id=?",Long.class,ownerId));
+        assertEquals(0,users.recordLoginIfCredentialsAreCurrent(ownerId,credentialVersion,OffsetDateTime.now()));
+        assertEquals(1,users.recordLoginIfCredentialsAreCurrent(ownerId,credentialVersion+1,OffsetDateTime.now()));
+        mvc.perform(get("/api/me").header("Authorization","Bearer "+ownerToken)).andExpect(status().isUnauthorized());
+    }
     @Test void syncMetricsRetainFailureHistoryWithoutLeakingProviderErrorsOrTokens() throws Exception {
         var connection=new CloverOAuthCredential("merchant-"+UUID.randomUUID(),"PRIVATE_ACCESS_TOKEN","PRIVATE_REFRESH_TOKEN",null,null);
         connection.assignStore(store.getId());connection.markSyncFailed("PRIVATE_PROVIDER_RESPONSE_WITH_CREDENTIAL");
@@ -100,7 +124,8 @@ class PlatformHttpTest {
         assertEquals(db.queryForObject("select count(*) from organizations",Long.class),service.overview().organizations());
         assertEquals(db.queryForObject("select count(*) from app_users",Long.class),service.overview().users());
         for(int i=0;i<27;i++) users.save(new AppUser(UUID.randomUUID()+"@example.com","hash","Test","User"));users.flush();
-        assertEquals(25,service.users(0).items().size());assertTrue(service.users(1).items().size()>0);
+        assertEquals(25,service.users(0).items().size());assertTrue(service.users(0).hasMore());
+        assertTrue(service.users(1).items().size()>0);assertFalse(service.users(1).hasMore());
         mvc.perform(get("/api/platform/users?page=-1").with(jwt().jwt(j->j.subject(admin.getId().toString()).claim("platform_mfa",true)))).andExpect(status().isBadRequest());
     }
 }

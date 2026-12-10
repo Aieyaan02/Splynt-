@@ -9,6 +9,8 @@ import type {
     LoginRequest,
     LoginResponse,
     Product,
+    ProductCatalogPage,
+    PageResult,
     RegisterRequest,
     RegisterResponse
 } from "../types";
@@ -55,7 +57,7 @@ async function request<T>(
 
     headers.set("Accept", "application/json");
 
-    if (options.body !== undefined) {
+    if (options.body !== undefined && !(options.body instanceof FormData)) {
         headers.set("Content-Type", "application/json");
     }
 
@@ -170,24 +172,39 @@ export const accountApi = {
 };
 
 export const productApi = {
+    getAttention(storeId: number, page = 0, size = 50): Promise<PageResult<Product>> {
+        return request<PageResult<Product>>(`/api/stores/${storeId}/products/attention?page=${page}&size=${Math.min(100, Math.max(1, size))}`);
+    },
+    getCatalog(storeId: number, options: { page?: number; size?: number; query?: string; stock?: string; category?: string } = {}): Promise<ProductCatalogPage> {
+        const params = new URLSearchParams();
+        params.set("page", String(options.page ?? 0));
+        params.set("size", String(options.size ?? 50));
+        if (options.query) params.set("query", options.query);
+        if (options.stock && options.stock !== "all") params.set("stock", options.stock);
+        if (options.category) params.set("category", options.category);
+        return request<ProductCatalogPage>(`/api/stores/${storeId}/products/catalog?${params.toString()}`);
+    },
+    getCategories(storeId: number, page: number, size = 100): Promise<PageResult<string>> {
+        return request<PageResult<string>>(`/api/stores/${storeId}/products/categories?page=${page}&size=${Math.min(100, Math.max(1, size))}`);
+    },
     settings(storeId: number, productId: number, body: ProductSettings): Promise<Product> {
         return request(`/api/stores/${storeId}/products/${productId}/settings`, { method: "PATCH", body: JSON.stringify(body) });
     },
-    getAll(storeId: number): Promise<Product[]> {
-        return request<Product[]>(
-            `/api/stores/${storeId}/products`
+    getAll(storeId: number, page = 0, size = 50): Promise<PageResult<Product>> {
+        return request<PageResult<Product>>(
+            `/api/stores/${storeId}/products?page=${page}&size=${Math.min(100, Math.max(1, size))}`
         );
     },
 
-    getArchived(storeId: number): Promise<Product[]> {
-        return request<Product[]>(
-            `/api/stores/${storeId}/products/archived`
+    getArchived(storeId: number, page = 0, size = 50): Promise<PageResult<Product>> {
+        return request<PageResult<Product>>(
+            `/api/stores/${storeId}/products/archived?page=${page}&size=${Math.min(100, Math.max(1, size))}`
         );
     },
 
-    getLowStock(storeId: number): Promise<Product[]> {
-        return request<Product[]>(
-            `/api/stores/${storeId}/products/low-stock`
+    getLowStock(storeId: number, page = 0, size = 50): Promise<PageResult<Product>> {
+        return request<PageResult<Product>>(
+            `/api/stores/${storeId}/products/low-stock?page=${page}&size=${Math.min(100, Math.max(1, size))}`
         );
     },
 
@@ -306,9 +323,11 @@ export interface SalesInsights {
         comparisons: { month: string; previousMonth: string; sufficient: boolean; dailyOrdersChangePercent?: number | null; dailyUnitsChangePercent?: number | null }[];
         recurringPatterns: { calendarMonth: number; direction: string; earlierIndex: number; latestIndex: number }[];
         productComparisons: { unit?: string; productId: number; name: string; month: string; previousMonth: string; units: number | null; previousUnits: number | null; orders: number; previousOrders: number; sufficient: boolean; dailyUnitsChangePercent: number | null }[];
+        totalProductComparisons: number; productComparisonsHasMore: boolean;
     };
     summary: { completeDays: number; orders: number; units: number; sufficientForVelocity: boolean;
         topProducts: { productId: number; name: string; units: number | null; unitsPerDay: number | null; estimatedDaysRemaining: number | null; currentStock: number | null; orders: number; unit: string }[];
+        totalTopProducts: number; topProductsHasMore: boolean;
         hourlyUnits: number[]; weekdayUnits: number[]; hourlyOrders: number[]; weekdayOrders: number[]; };
 }
 export const insightsApi = {
@@ -317,6 +336,7 @@ export const insightsApi = {
 
 export interface StoreSettings {
     id?: number; version?: number; name: string; city: string | null; state: string | null;
+    addressLine1?: string | null; addressLine2?: string | null; postalCode?: string | null;
     countryCode: string; timezone: string; currencyCode: string;
 }
 export const storeApi = {
@@ -349,4 +369,28 @@ export const recoveryApi = {
     verify(token: string): Promise<void> {
         return request("/api/auth/email-verification/confirm", { method: "POST", body: JSON.stringify({ token }) }, false);
     }
+};
+
+export const restockApi = {
+    forecast: (store: number, page = 0) => request<import("./restock").RestockForecast>(`/api/stores/${store}/restock/forecast?page=${page}`),
+    saveLeadDays: (store: number, leadDays: number) =>
+        request<void>(`/api/stores/${store}/restock/forecast`, { method: "PUT", body: JSON.stringify({ leadDays }) }),
+    targets: (store: number, page = 0, size = 50) => request<import("./restock").RestockTargetPage>(`/api/stores/${store}/restock/targets?page=${page}&size=${Math.min(100, Math.max(1, size))}`),
+    saveTarget: (store: number, type: "CATEGORY" | "PRODUCT", key: string, target: string | null) =>
+        request<void>(`/api/stores/${store}/restock/targets`, { method: "PUT", body: JSON.stringify({ type, key, target }) }),
+    invoices: (store: number, page = 0) => request<PageResult<import("./restock").DeliveryInvoice>>(`/api/stores/${store}/restock/invoices?page=${page}&size=50`),
+    list: (store: number, page = 0) => request<PageResult<import("./restock").RestockOrder>>(`/api/stores/${store}/restock?page=${page}`),
+    save: (store: number, id: string | null, draft: import("./restock").RestockDraft) =>
+        request<import("./restock").RestockOrder>(`/api/stores/${store}/restock${id ? "/" + id : ""}`, {
+            method: id ? "PUT" : "POST",
+            body: JSON.stringify(draft)
+        }),
+    action: (store: number, id: string, action: "submit" | "approve") =>
+        request<void>(`/api/stores/${store}/restock/${id}/${action}`, { method: "POST" }),
+    receive: (store: number, id: string) =>
+        request<void>(`/api/stores/${store}/restock/${id}/receive`, { method: "POST" }),
+    claims: (store: number, id: string, page = 0) =>
+        request<PageResult<import("./restock").DamageClaim>>(`/api/stores/${store}/restock/${id}/damage-claims?page=${page}&size=50`),
+    fileClaim: (store: number, id: string, body: FormData) =>
+        request<void>(`/api/stores/${store}/restock/${id}/damage-claims`, { method: "POST", body })
 };

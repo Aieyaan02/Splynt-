@@ -41,7 +41,20 @@ export function StoreSettingsDialog({ storeId, organizations, onClose, onSaved }
             <fieldset className="detail-fieldset form-stack" disabled={loading || busy || savedId !== null}>
                 {storeId === null && <label>Organization<select value={organizationId} onChange={event => setOrganizationId(Number(event.target.value))}>{eligible.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}</select></label>}
                 <label>Store name<input required maxLength={150} value={settings.name} onChange={event => field("name", event.target.value)} /></label>
-                <div className="form-grid two-columns"><label>City<input maxLength={100} value={settings.city ?? ""} onChange={event => field("city", event.target.value)} /></label><label>State / region<input maxLength={100} value={settings.state ?? ""} onChange={event => field("state", event.target.value)} /></label></div>
+                <label>Delivery street address
+                    <input autoComplete="address-line1" maxLength={150} value={settings.addressLine1 ?? ""} onChange={event => field("addressLine1", event.target.value)} />
+                    <small>Used by the worker assigned to deliver your restock order.</small>
+                </label>
+                <label>Suite or unit
+                    <input autoComplete="address-line2" maxLength={150} value={settings.addressLine2 ?? ""} onChange={event => field("addressLine2", event.target.value)} />
+                </label>
+                <div className="form-grid two-columns">
+                    <label>City<input autoComplete="address-level2" maxLength={100} value={settings.city ?? ""} onChange={event => field("city", event.target.value)} /></label>
+                    <label>State / region<input autoComplete="address-level1" maxLength={100} value={settings.state ?? ""} onChange={event => field("state", event.target.value)} /></label>
+                </div>
+                <label>ZIP or postal code
+                    <input autoComplete="postal-code" maxLength={20} value={settings.postalCode ?? ""} onChange={event => field("postalCode", event.target.value)} />
+                </label>
                 <div className="form-grid two-columns"><label>Country code<input required maxLength={2} pattern="[A-Z]{2}" placeholder="US" value={settings.countryCode} onChange={event => field("countryCode", event.target.value.toUpperCase())} /><small>Two-letter code, for example US, CA, or GB.</small></label><label>Currency code<input required maxLength={3} pattern="[A-Z]{3}" placeholder="USD" value={settings.currencyCode} onChange={event => field("currencyCode", event.target.value.toUpperCase())} /><small>Set before adding products or connecting POS. Existing prices are not converted.</small></label></div>
                 <label>Store timezone<input required maxLength={64} list="store-timezones" value={settings.timezone} onChange={event => field("timezone", event.target.value)} /><datalist id="store-timezones">{["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Toronto", "Europe/London", "Europe/Paris", "Asia/Dhaka", "Asia/Kolkata", "Australia/Sydney", "UTC"].map(zone => <option key={zone} value={zone} />)}</datalist><small>Use an IANA timezone such as America/Chicago. Sales charts group orders by this local time.</small></label>
             </fieldset>

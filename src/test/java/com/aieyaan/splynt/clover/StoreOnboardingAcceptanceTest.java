@@ -97,7 +97,9 @@ class StoreOnboardingAcceptanceTest {
         String integration = "/api/stores/" + owner.store() + "/integrations/clover";
         String products = "/api/stores/" + owner.store() + "/products";
         mvc.perform(get("/api/me").header("Authorization", auth)).andExpect(status().isOk());
-        mvc.perform(get(products).header("Authorization", auth)).andExpect(status().isOk()).andExpect(content().json("[]"));
+        mvc.perform(get(products).header("Authorization", auth)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty()).andExpect(jsonPath("$.totalItems").value(0))
+                .andExpect(jsonPath("$.hasMore").value(false));
         var begin = mvc.perform(post(integration + "/connect").header("Authorization", auth).secure(true))
                 .andExpect(status().isOk()).andReturn().getResponse();
         String authorizationUrl = json.readTree(begin.getContentAsString()).path("authorizationUrl").asText();
@@ -110,9 +112,10 @@ class StoreOnboardingAcceptanceTest {
         mvc.perform(post(integration + "/sync").header("Authorization", auth)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.created").value(1)).andExpect(jsonPath("$.issueCount").value(0));
         mvc.perform(get(products + "/low-stock").header("Authorization", auth)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].name").value("Coffee"))
-                .andExpect(jsonPath("$[0].quantity").value(2)).andExpect(jsonPath("$[0].suggestedReorderQuantity").value(18))
-                .andExpect(jsonPath("$[0].cloverDetails.money.price").value("5.99"));
+                .andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.hasMore").value(false)).andExpect(jsonPath("$.items[0].name").value("Coffee"))
+                .andExpect(jsonPath("$.items[0].quantity").value(2)).andExpect(jsonPath("$.items[0].suggestedReorderQuantity").value(18))
+                .andExpect(jsonPath("$.items[0].cloverDetails.money.price").value("5.99"));
         mvc.perform(get(integration).header("Authorization", auth)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.connected").value(true)).andExpect(jsonPath("$.lastSyncedAt").isNotEmpty())
                 .andExpect(jsonPath("$.accessToken").doesNotExist());
@@ -126,7 +129,7 @@ class StoreOnboardingAcceptanceTest {
             mvc.perform(post(integration + "/sync").header("Authorization", auth)).andExpect(status().isServiceUnavailable())
                     .andExpect(jsonPath("$.message").value("Inventory could not be refreshed. Retry, or reconnect Clover if access expired."));
             mvc.perform(get(products + "/low-stock").header("Authorization", auth)).andExpect(status().isOk())
-                    .andExpect(jsonPath("$[0].quantity").value(2)).andExpect(jsonPath("$[0].stockKnown").value(true));
+                    .andExpect(jsonPath("$.items[0].quantity").value(2)).andExpect(jsonPath("$.items[0].stockKnown").value(true));
             mvc.perform(get(integration).header("Authorization", auth)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.lastSyncedAt").value(lastStatus.path("lastSyncedAt").asText()))
                     .andExpect(jsonPath("$.lastSyncError").isNotEmpty());
@@ -134,16 +137,18 @@ class StoreOnboardingAcceptanceTest {
         quantity = 12;
         mvc.perform(post(integration + "/sync").header("Authorization", auth)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.created").value(0)).andExpect(jsonPath("$.updated").value(1));
-        mvc.perform(get(products + "/low-stock").header("Authorization", auth)).andExpect(status().isOk()).andExpect(content().json("[]"));
+        mvc.perform(get(products + "/low-stock").header("Authorization", auth)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty()).andExpect(jsonPath("$.totalItems").value(0))
+                .andExpect(jsonPath("$.hasMore").value(false));
         mvc.perform(get(products).header("Authorization", auth)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].quantity").value(12));
+                .andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.items[0].quantity").value(12));
         mvc.perform(get(integration).header("Authorization", auth)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.lastSyncError").isEmpty());
         // Repeating the same snapshot must not duplicate history or invent sales.
         mvc.perform(post(integration + "/sync").header("Authorization", auth)).andExpect(status().isOk());
         var catalog = json.readTree(mvc.perform(get(products).header("Authorization", auth))
                 .andReturn().getResponse().getContentAsString());
-        var history = movements.findAllByProduct_Store_IdAndProduct_IdOrderByCreatedAtDesc(owner.store(), catalog.get(0).path("id").asLong());
+        var history = movements.findAllByProduct_Store_IdAndProduct_IdOrderByCreatedAtDesc(owner.store(), catalog.path("items").get(0).path("id").asLong());
         assertEquals(2, history.size());
         assertTrue(history.stream().allMatch(m -> m.getMovementType() == com.aieyaan.splynt.inventory.InventoryMovementType.ADJUSTMENT));
         assertTrue(history.stream().allMatch(m -> m.getExternalReference() == null));

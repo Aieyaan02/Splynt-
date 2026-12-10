@@ -20,9 +20,10 @@ public class AccountDeletionController {
     private final JdbcTemplate db;
     private final AppUserRepository users;
     private final PasswordEncoder passwords;
+    private final AccountDeletion deletion;
     private final com.aieyaan.splynt.security.AuthenticationLimits limits;
-    public AccountDeletionController(JdbcTemplate db,AppUserRepository users,PasswordEncoder passwords,com.aieyaan.splynt.security.AuthenticationLimits limits) {
-        this.db=db; this.users=users; this.passwords=passwords; this.limits=limits;
+    public AccountDeletionController(JdbcTemplate db,AppUserRepository users,PasswordEncoder passwords,AccountDeletion deletion,com.aieyaan.splynt.security.AuthenticationLimits limits) {
+        this.db=db; this.users=users; this.passwords=passwords; this.deletion=deletion; this.limits=limits;
     }
     public record Confirmation(@NotBlank @Size(max=200) String password,
             @NotBlank @Size(max=255) String confirmation) {}
@@ -62,18 +63,6 @@ public class AccountDeletionController {
         Long userId=verify(jwt,request.password());
         var user=users.findById(userId).orElseThrow();
         if(!user.getEmail().equalsIgnoreCase(request.confirmation())) throw new IllegalArgumentException("Enter your email to confirm deletion");
-        if(db.queryForObject("SELECT count(*) FROM platform_admin WHERE user_id=?",Long.class,userId)>0)
-            throw new IllegalArgumentException("The platform operator account requires a separate administrative handover");
-        if(db.queryForObject("SELECT count(*) FROM organization_memberships WHERE user_id=? AND role='OWNER'",Long.class,userId)>0)
-            throw new IllegalArgumentException("Delete or transfer owned workspaces before deleting your account");
-        db.update("DELETE FROM clover_oauth_attempts WHERE user_id=?",userId);
-        db.update("DELETE FROM organization_memberships WHERE user_id=?",userId);
-        db.update("DELETE FROM account_email_jobs WHERE user_id=?",userId);
-        db.update("DELETE FROM account_action_tokens WHERE user_id=?",userId);
-        db.update("DELETE FROM platform_recovery_code WHERE user_id=?",userId);
-        db.update("DELETE FROM platform_mfa WHERE user_id=?",userId);
-        db.update("UPDATE security_audit SET actor_id=NULL WHERE actor_id=?",userId);
-        // Public inquiries have unverified sender emails; handle those through verified support requests.
-        users.delete(user); users.flush();
+        deletion.delete(userId);
     }
 }

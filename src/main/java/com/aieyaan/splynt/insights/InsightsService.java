@@ -32,8 +32,13 @@ public class InsightsService {
         ZonedDateTime start = window.start().atStartOfDay(zone);
         ZonedDateTime end = window.end().atStartOfDay(zone);
         var events = sales.findWindow(storeId, YearMonth.from(end).minusMonths(24).atDay(1).atStartOfDay(zone).toOffsetDateTime(), end.toOffsetDateTime());
+        Set<Long> soldProductIds = events.stream().map(SalesEvent::getProductId)
+                .collect(java.util.stream.Collectors.toSet());
         Map<Long, Product> catalog = new HashMap<>();
-        products.findAllByStoreIdAndActiveTrueOrderByNameAsc(storeId).forEach(p -> catalog.put(p.getId(), p));
+        if (!soldProductIds.isEmpty()) {
+            products.findActiveByStoreIdAndIdIn(storeId, soldProductIds)
+                    .forEach(p -> catalog.put(p.getId(), p));
+        }
         Summary summary = calculate(events, catalog, zone, start.toLocalDate(), end.toLocalDate());
         var history = HistoricalSalesAnalysis.calculate(events, catalog, zone, coverage, end.toLocalDate());
         String location = java.util.stream.Stream.of(store.getCity(), store.getState(), store.getCountryCode())
@@ -85,6 +90,7 @@ public class InsightsService {
             }
         }
         boolean sufficient = days >= 14 && orders.size() >= 30;
+        long totalTopProducts = totals.keySet().stream().filter(catalog::containsKey).count();
         List<ProductInsight> leaders = totals.entrySet().stream().filter(e -> catalog.containsKey(e.getKey()))
                 .sorted(Comparator.<Map.Entry<Long, BigDecimal>>comparingInt(e -> productOrders.get(e.getKey()).size()).reversed().thenComparing(Map.Entry::getKey)).limit(10)
                 .map(e -> {
@@ -100,7 +106,8 @@ public class InsightsService {
                     return new ProductInsight(p.getId(), p.getName(), comparable ? e.getValue() : null, velocity, cover, p.isStockKnown() && unit.equals(stockUnit) ? p.getQuantity() : null, productOrders.get(e.getKey()).size(), unit);
                 }).toList();
         BigDecimal total = totals.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new Summary(days, orders.size(), total, sufficient, leaders, List.of(hourly), List.of(weekdays), List.of(hourlyOrders), List.of(weekdayOrders));
+        return new Summary(days, orders.size(), total, sufficient, leaders, (int) totalTopProducts, totalTopProducts > leaders.size(),
+                List.of(hourly), List.of(weekdays), List.of(hourlyOrders), List.of(weekdayOrders));
     }
     public record ProductInsight(Long productId, String name, BigDecimal units, BigDecimal unitsPerDay, BigDecimal estimatedDaysRemaining, BigDecimal currentStock, int orders, String unit) {
         public ProductInsight(Long id, String name, BigDecimal units, BigDecimal perDay, BigDecimal cover, BigDecimal stock) {
@@ -108,11 +115,16 @@ public class InsightsService {
         }
     }
     public record Summary(int completeDays, int orders, BigDecimal units, boolean sufficientForVelocity,
-            List<ProductInsight> topProducts, List<BigDecimal> hourlyUnits, List<BigDecimal> weekdayUnits,
+            List<ProductInsight> topProducts, int totalTopProducts, boolean topProductsHasMore,
+            List<BigDecimal> hourlyUnits, List<BigDecimal> weekdayUnits,
             List<BigDecimal> hourlyOrders, List<BigDecimal> weekdayOrders) {
         public Summary(int days, int orders, BigDecimal units, boolean sufficient, List<ProductInsight> products,
+                List<BigDecimal> hours, List<BigDecimal> weekdays, List<BigDecimal> orderHours, List<BigDecimal> orderWeekdays) {
+            this(days, orders, units, sufficient, products, products.size(), false, hours, weekdays, orderHours, orderWeekdays);
+        }
+        public Summary(int days, int orders, BigDecimal units, boolean sufficient, List<ProductInsight> products,
                 List<BigDecimal> hours, List<BigDecimal> weekdays) {
-            this(days, orders, units, sufficient, products, hours, weekdays, Collections.nCopies(24, BigDecimal.ZERO), Collections.nCopies(7, BigDecimal.ZERO));
+            this(days, orders, units, sufficient, products, products.size(), false, hours, weekdays, Collections.nCopies(24, BigDecimal.ZERO), Collections.nCopies(7, BigDecimal.ZERO));
         }
     }
     public record Insights(String storeName, String location, String timezone, OffsetDateTime lastSyncedAt, String syncError,

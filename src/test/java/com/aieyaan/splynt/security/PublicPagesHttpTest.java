@@ -10,13 +10,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.hamcrest.Matchers.containsString;
 
-@SpringBootTest(properties = "spring.web.resources.static-locations=file:frontend/public/")
+@SpringBootTest(properties = {
+        "spring.web.resources.static-locations=file:frontend/public/",
+        "splynt.security.content-security-policy-enabled=true"
+})
 class PublicPagesHttpTest {
     @Autowired WebApplicationContext context;
 
     @Test void policyAndSupportArePublicWhileAccountAndAdminRemainPrivate() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         mvc.perform(get("/privacy.html")).andExpect(status().isOk())
+                .andExpect(header().string("Content-Security-Policy", containsString("script-src 'self'; script-src-attr 'none'")))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
                 .andExpect(content().string(containsString("Aieyaan Yeasin")));
         mvc.perform(get("/support.html")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("mailto:Aieyaan.yeasin@gmail.com")));

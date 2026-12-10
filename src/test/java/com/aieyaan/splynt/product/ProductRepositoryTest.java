@@ -125,8 +125,8 @@ class ProductRepositoryTest {
 
         List<Product> results =
                 productRepository
-                        .findLowStockProductsByStoreId(
-                                firstStore.getId()
+                        .findLowStockBoundedByStoreId(
+                                firstStore.getId(), org.springframework.data.domain.PageRequest.of(0, 100)
                         );
 
         assertEquals(1, results.size());

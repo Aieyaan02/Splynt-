@@ -131,6 +131,7 @@ export default function App() {
 
     return (
         <Dashboard
+            route={route}
             account={account}
             onAccountChanged={setAccount}
             onLogout={() => { setAccount(null); window.location.hash = "/login"; }}

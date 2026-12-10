@@ -6,10 +6,57 @@ import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
-import com.aieyaan.splynt.product.Product;
+import com.aieyaan.splynt.product.*;
+import com.aieyaan.splynt.tenant.Store;
+import com.aieyaan.splynt.tenant.StoreRepository;
+import com.aieyaan.splynt.clover.CloverOAuthCredentialRepository;
 
 class InsightsServiceTest {
     private final ZoneId zone = ZoneId.of("America/New_York");
+    @Test void insightsLoadsOnlyProductsReferencedBySalesInsteadOfTheWholeCatalog() {
+        var sales = mock(SalesEventRepository.class);
+        var products = mock(ProductRepository.class);
+        var stores = mock(StoreRepository.class);
+        var connections = mock(CloverOAuthCredentialRepository.class);
+        var store = mock(Store.class);
+        when(stores.findById(7L)).thenReturn(Optional.of(store));
+        when(store.isActive()).thenReturn(true);
+        when(store.getTimezone()).thenReturn("UTC");
+        when(store.getName()).thenReturn("Test store");
+        when(store.getCity()).thenReturn(null);
+        when(store.getState()).thenReturn(null);
+        when(store.getCountryCode()).thenReturn(null);
+        when(connections.findByStoreId(7L)).thenReturn(Optional.empty());
+        var event = new SalesEvent(7L, 42L, "order", "line", BigDecimal.ONE,
+                OffsetDateTime.parse("2026-10-02T12:00:00Z"));
+        when(sales.findWindow(eq(7L), any(), any())).thenReturn(List.of(event));
+        var product = mock(Product.class);
+        when(product.getId()).thenReturn(42L);
+        when(products.findActiveByStoreIdAndIdIn(7L, Set.of(42L))).thenReturn(List.of(product));
+
+        new InsightsService(sales, products, stores, connections).read(7L);
+
+        verify(products).findActiveByStoreIdAndIdIn(7L, Set.of(42L));
+        verify(products, never()).findAllByStoreIdAndActiveTrueOrderByNameAsc(7L);
+    }
+    @Test void topProductSummaryReportsTheCountBeyondItsTenItemCap() {
+        List<SalesEvent> events = new ArrayList<>();
+        Map<Long, Product> catalog = new HashMap<>();
+        for (long id = 1; id <= 12; id++) {
+            Product product = mock(Product.class);
+            when(product.getId()).thenReturn(id);
+            when(product.getName()).thenReturn("Product " + id);
+            when(product.isStockKnown()).thenReturn(true);
+            when(product.getQuantity()).thenReturn(BigDecimal.TEN);
+            catalog.put(id, product);
+            events.add(event("order-" + id, "2026-09-10T12:00:00Z", "1", id));
+        }
+        var summary = InsightsService.calculate(events, catalog, ZoneId.of("UTC"),
+                LocalDate.of(2026, 9, 1), LocalDate.of(2026, 10, 1));
+        assertEquals(10, summary.topProducts().size());
+        assertEquals(12, summary.totalTopProducts());
+        assertTrue(summary.topProductsHasMore());
+    }
     @Test void stoppedImporterDoesNotCountMissingDaysAsZeroSales() {
         var window = InsightsService.analysisWindow(OffsetDateTime.parse("2026-08-01T00:00:00Z"),
                 OffsetDateTime.parse("2026-10-01T02:00:00Z"), zone, Instant.parse("2026-10-07T12:00:00Z"));
@@ -104,5 +151,8 @@ class InsightsServiceTest {
     }
     private SalesEvent event(String order, String at, String quantity) {
         return new SalesEvent(1L, 1L, order, UUID.randomUUID().toString(), new BigDecimal(quantity), OffsetDateTime.parse(at));
+    }
+    private SalesEvent event(String order, String at, String quantity, long productId) {
+        return new SalesEvent(1L, productId, order, UUID.randomUUID().toString(), new BigDecimal(quantity), OffsetDateTime.parse(at));
     }
 }

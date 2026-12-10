@@ -100,10 +100,6 @@ public class AppUser {
         this.emailVerified = true;
     }
 
-    public void recordSuccessfulLogin() {
-        this.lastLoginAt = OffsetDateTime.now();
-    }
-
     public void enable() {
         this.enabled = true;
     }

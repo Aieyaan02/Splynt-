@@ -7,17 +7,21 @@ interface CloverAutoSyncProps {
     storeId: number | null;
     canManage: boolean;
     onSynchronized: () => Promise<void>;
+    onConnectionChange?: (connected: boolean | null) => void;
 }
 
-export function CloverAutoSync({ storeId, canManage, onSynchronized }: CloverAutoSyncProps) {
+export function CloverAutoSync({ storeId, canManage, onSynchronized, onConnectionChange }: CloverAutoSyncProps) {
     const [connection, setConnection] = useState<CloverConnection | null>(null);
     const [error, setError] = useState("");
-    const [busy, setBusy] = useState<"connect" | "sync" | "disconnect" | null>(null);
+    const [busy, setBusy] = useState<"connect" | "disconnect" | null>(null);
     const onRefresh = useRef(onSynchronized);
+    const onStatus = useRef(onConnectionChange);
     useEffect(() => { onRefresh.current = onSynchronized; }, [onSynchronized]);
+    useEffect(() => { onStatus.current = onConnectionChange; }, [onConnectionChange]);
 
     useEffect(() => {
         if (storeId === null) return;
+        onStatus.current?.(null);
         let cancelled = false;
         const snapshot = syncRefresh();
         let pending = false;
@@ -28,6 +32,7 @@ export function CloverAutoSync({ storeId, canManage, onSynchronized }: CloverAut
                 const result = await cloverApi.status(storeId!);
                 if (cancelled) return;
                 setConnection(result);
+                onStatus.current?.(result.connected);
                 setError("");
                 await snapshot.run(result.lastSyncedAt, () => onRefresh.current());
             } catch (failure) {
@@ -58,20 +63,9 @@ export function CloverAutoSync({ storeId, canManage, onSynchronized }: CloverAut
         try {
             await cloverApi.disconnect(storeId);
             setConnection(await cloverApi.status(storeId));
+            onStatus.current?.(false);
         } catch (failure) {
             setError(failure instanceof Error ? failure.message : "Unable to disconnect your POS system.");
-        } finally { setBusy(null); }
-    }
-
-    async function synchronize() {
-        if (storeId === null) return;
-        setBusy("sync"); setError("");
-        try {
-            await cloverApi.sync(storeId);
-            setConnection(await cloverApi.status(storeId));
-            await onSynchronized();
-        } catch (failure) {
-            setError(failure instanceof Error ? failure.message : "Unable to sync inventory.");
         } finally { setBusy(null); }
     }
 
@@ -79,18 +73,17 @@ export function CloverAutoSync({ storeId, canManage, onSynchronized }: CloverAut
     return <div className="clover-connection" aria-live="polite">
         {new URLSearchParams(window.location.search).get("pos") === "setup" && <p>Check that you have selected the correct store, then choose Connect your POS system to authorize inventory access.</p>}
         <p className="clover-sync-status">
-            {busy === "sync" ? "Syncing…" : connection === null ? "Checking store connection…" : connection.connected
+            {connection === null ? "Checking store connection…" : connection.connected
                 ? connection.lastSyncedAt
                     ? `POS connected · Updated ${new Date(connection.lastSyncedAt).toLocaleString()}`
-                    : "POS connected · Use Sync now to import your inventory."
-                : "Connect your POS system to bring your inventory into Splynt."}
+                    : "POS connected · Use Sync from POS under Low-stock recommendations to import inventory."
+                : "No POS connected yet."}
         </p>
-        {connection?.connected && <small>Automatic refresh requires the server to be running. Use Sync now to request fresh inventory.</small>}
+        {connection?.connected && <small>Inventory updates automatically while the server is running. Use Sync from POS below to verify the latest stock.</small>}
         {canManage && <div className="table-actions">
             <button type="button" className="button secondary compact" disabled={busy !== null || !connection} onClick={() => void connect()}>
                 {busy === "connect" ? "Connecting…" : connection?.connected ? "Reconnect your POS system" : "Connect your POS system"}
             </button>
-            {connection?.connected && <button type="button" className="button secondary compact" disabled={busy !== null} onClick={() => void synchronize()}>{busy === "sync" ? "Syncing…" : "Sync now"}</button>}
             {connection?.connected && <button type="button" className="button secondary compact" disabled={busy !== null} onClick={() => void disconnect()}>{busy === "disconnect" ? "Disconnecting…" : "Disconnect POS"}</button>}
         </div>}
         {connection && !connection.connected && connection.merchantId && <p>POS disconnected. Saved inventory is retained and no longer refreshes. Reconnect the same merchant to resume imports.</p>}

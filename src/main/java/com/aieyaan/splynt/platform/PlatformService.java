@@ -17,9 +17,9 @@ public class PlatformService {
     public record StoreRow(long id,String name,String organization,boolean active,String connectionStatus,
         OffsetDateTime lastSuccessfulSync,OffsetDateTime lastFailedSync,String safeErrorSummary,
         Integer lastReceivedProducts,Integer lastImportedProducts,long activeImportedProducts,int importIssues,List<String> attention) {}
-    public record UserRow(long id,String email,String name,boolean enabled,OffsetDateTime registeredAt,OffsetDateTime lastLoginAt,OffsetDateTime lastActivityAt) {}
+    public record UserRow(long id,String email,String name,boolean enabled,String moderationStatus,OffsetDateTime registeredAt,OffsetDateTime lastLoginAt,OffsetDateTime lastActivityAt) {}
     public record OrganizationRow(long id,String name,boolean active,OffsetDateTime registeredAt,long stores,long members) {}
-    public record Page<T>(List<T> items,int page,int size,long total) {}
+    public record Page<T>(List<T> items,int page,int size,long total,boolean hasMore) {}
     private static final String NEEDS_ATTENTION="""
         s.active=true and (c.id is null or c.disconnected=true or c.last_synced_at is null or c.last_synced_at < ?
         or c.last_sync_error is not null or (c.last_sync_failed_at is not null and (c.last_synced_at is null or c.last_sync_failed_at > c.last_synced_at)))
@@ -65,12 +65,13 @@ public class PlatformService {
                     failure==null ? null : "Inventory sync failed. Check provider access and retry; no raw provider error is exposed.",
                     (Integer)rs.getObject("last_sync_received_count"),(Integer)rs.getObject("last_sync_imported_count"),rs.getLong("product_count"),issues,List.copyOf(reasons));
             },parameters.toArray());
-        return new Page<>(rows,page,25,total);
+        return new Page<>(rows,page,25,total,(long)(page+1)*25<total);
     }
     public Page<UserRow> users(int page) {
         validate(page);
-        var rows=db.query("select id,email,first_name,last_name,enabled,created_at,last_login_at,last_activity_at from app_users order by created_at desc,id desc limit 25 offset ?",(rs,n) -> new UserRow(rs.getLong("id"),rs.getString("email"),rs.getString("first_name")+" "+rs.getString("last_name"),rs.getBoolean("enabled"),time(rs,"created_at"),time(rs,"last_login_at"),time(rs,"last_activity_at")),page*25);
-        return new Page<>(rows,page,25,count("select count(*) from app_users"));
+        var rows=db.query("select id,email,first_name,last_name,enabled,moderation_status,created_at,last_login_at,last_activity_at from app_users order by created_at desc,id desc limit 25 offset ?",(rs,n) -> new UserRow(rs.getLong("id"),rs.getString("email"),rs.getString("first_name")+" "+rs.getString("last_name"),rs.getBoolean("enabled"),rs.getString("moderation_status"),time(rs,"created_at"),time(rs,"last_login_at"),time(rs,"last_activity_at")),page*25);
+        long total=count("select count(*) from app_users");
+        return new Page<>(rows,page,25,total,(long)(page+1)*25<total);
     }
     public Page<OrganizationRow> organizations(int page) {
         validate(page);
@@ -80,13 +81,15 @@ public class PlatformService {
             (select count(*) from organization_memberships m where m.organization_id=o.id and m.active=true) as members
             from organizations o order by o.created_at desc,o.id desc limit 25 offset ?
             """,(rs,n) -> new OrganizationRow(rs.getLong("id"),rs.getString("name"),rs.getBoolean("active"),time(rs,"created_at"),rs.getLong("stores"),rs.getLong("members")),page*25);
-        return new Page<>(rows,page,25,count("select count(*) from organizations"));
+        long total=count("select count(*) from organizations");
+        return new Page<>(rows,page,25,total,(long)(page+1)*25<total);
     }
-    public record AuditRow(long id,OffsetDateTime occurredAt,Long actorId,String action,int status) {}
+    public record AuditRow(long id,OffsetDateTime occurredAt,Long actorId,String action,int status,Long targetUserId) {}
     public Page<AuditRow> audit(int page) {
         validate(page);
-        var rows=db.query("select id,occurred_at,actor_id,action,status from security_audit order by id desc limit 25 offset ?",(rs,n)->new AuditRow(rs.getLong("id"),time(rs,"occurred_at"),(Long)rs.getObject("actor_id"),rs.getString("action"),rs.getInt("status")),page*25);
-        return new Page<>(rows,page,25,count("select count(*) from security_audit"));
+        var rows=db.query("select id,occurred_at,actor_id,action,status,target_user_id from security_audit order by id desc limit 25 offset ?",(rs,n)->new AuditRow(rs.getLong("id"),time(rs,"occurred_at"),(Long)rs.getObject("actor_id"),rs.getString("action"),rs.getInt("status"),(Long)rs.getObject("target_user_id")),page*25);
+        long total=count("select count(*) from security_audit");
+        return new Page<>(rows,page,25,total,(long)(page+1)*25<total);
     }
     private long count(String sql,Object...args) { return Objects.requireNonNull(db.queryForObject(sql,Long.class,args)); }
     private static OffsetDateTime time(ResultSet rs,String column) throws SQLException { return rs.getObject(column,OffsetDateTime.class); }

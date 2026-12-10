@@ -20,16 +20,21 @@ public class AuthController {
 
     private final AuthService authService;
     private final com.aieyaan.splynt.security.AuthenticationLimits limits;
+    private final com.aieyaan.splynt.security.ClientAddressResolver addresses;
 
-    public AuthController(AuthService authService, com.aieyaan.splynt.security.AuthenticationLimits limits) {
+    public AuthController(AuthService authService, com.aieyaan.splynt.security.AuthenticationLimits limits,
+            com.aieyaan.splynt.security.ClientAddressResolver addresses) {
         this.limits=limits;
         this.authService = authService;
+        this.addresses = addresses;
     }
 
     @PostMapping("/register")
     public ResponseEntity<RegisterResponse> register(
-            @Valid @RequestBody RegisterRequest request
+            @Valid @RequestBody RegisterRequest request, jakarta.servlet.http.HttpServletRequest servlet
     ) {
+        limits.check("register-ip",addresses.clientAddress(servlet),30,60);
+        limits.check("register-email",request.email().trim().toLowerCase(java.util.Locale.ROOT),3,60);
         RegisterResponse response =
                 authService.register(request);
 
@@ -42,9 +47,7 @@ public class AuthController {
     public ResponseEntity<LoginResponse> login(
             @Valid @RequestBody LoginRequest request, jakarta.servlet.http.HttpServletRequest servlet
     ) {
-        jakarta.servlet.ServletRequest peer=servlet;
-        while(peer instanceof jakarta.servlet.ServletRequestWrapper wrapper) peer=wrapper.getRequest();
-        limits.check("login-ip",peer.getRemoteAddr(),60,15);
+        limits.check("login-ip",addresses.clientAddress(servlet),60,15);
         limits.check("login-account",request.email().trim().toLowerCase(java.util.Locale.ROOT),10,15);
         return ResponseEntity.ok(
                 authService.login(request)

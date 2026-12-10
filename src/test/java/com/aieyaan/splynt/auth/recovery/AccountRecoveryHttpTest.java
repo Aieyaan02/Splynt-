@@ -99,8 +99,12 @@ class AccountRecoveryHttpTest {
         }
         assertEquals(3, requests.count());
     }
-    @Test void globalLimitCapsDifferentAddresses() throws Exception {
-        for (int i = 0; i < 22; i++) request(UUID.randomUUID() + "@example.com");
-        assertEquals(20, requests.count());
+    @Test void oneEmailAtItsLimitDoesNotBlockAnotherUsersReset() throws Exception {
+        var other = users.saveAndFlush(new AppUser(UUID.randomUUID() + "@example.com", encoder.encode("other-password-42"), "Other", "User"));
+        for (int i = 0; i < 3; i++) request(user.getEmail());
+        request(user.getEmail()); // Same generic 202 response, but no extra request is queued.
+        request(other.getEmail());
+        assertEquals(4, requests.count());
+        assertTrue(jobs.findFirstByUserIdAndPurposeAndStateOrderByIdDesc(other.getId(), RESET_PASSWORD, "PENDING").isPresent());
     }
 }

@@ -14,6 +14,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.data.domain.PageRequest;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -59,10 +60,7 @@ class ProductRestoreServiceTest {
         Product archivedProduct = createProduct();
         archivedProduct.setActive(false);
 
-        when(productRepository
-                .findAllByStoreIdAndActiveFalseOrderByNameAsc(
-                        STORE_ID
-                ))
+        when(productRepository.findArchivedBoundedByStoreId(STORE_ID, PageRequest.of(0, 100)))
                 .thenReturn(List.of(archivedProduct));
 
         List<ProductResponse> result =
@@ -75,10 +73,7 @@ class ProductRestoreServiceTest {
         );
         assertFalse(result.getFirst().active());
 
-        verify(productRepository)
-                .findAllByStoreIdAndActiveFalseOrderByNameAsc(
-                        STORE_ID
-                );
+        verify(productRepository).findArchivedBoundedByStoreId(STORE_ID, PageRequest.of(0, 100));
     }
 
     @Test

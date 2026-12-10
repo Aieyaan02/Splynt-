@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.aieyaan.splynt.product.dto.CreateProductRequest;
 import com.aieyaan.splynt.product.dto.ProductResponse;
+import com.aieyaan.splynt.product.dto.ProductCatalogPage;
 
 import jakarta.validation.Valid;
 
@@ -49,24 +50,53 @@ public class ProductController {
     }
 
     @GetMapping
-    public List<ProductResponse> getActiveProducts(
-            @PathVariable Long storeId) {
+    public com.aieyaan.splynt.common.PageResult<ProductResponse> getActiveProducts(
+            @PathVariable Long storeId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "50") int size) {
+        return productService.getActiveProducts(storeId, page, size);
+    }
 
-        return productService.getActiveProducts(storeId);
+    @GetMapping("/catalog")
+    public ProductCatalogPage getCatalog(
+            @PathVariable Long storeId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "50") int size,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "") String query,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "all") String stock,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "") String category) {
+        return productService.getCatalog(storeId, page, size, query, stock, category);
+    }
+
+    @GetMapping("/categories")
+    public com.aieyaan.splynt.common.PageResult<String> getCategories(@PathVariable Long storeId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "50") int size) {
+        return productService.getCategories(storeId, page, size);
+    }
+
+    @GetMapping("/attention")
+    public com.aieyaan.splynt.common.PageResult<ProductResponse> getAttentionProducts(
+            @PathVariable Long storeId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "50") int size) {
+        return productService.getAttentionProducts(storeId, page, size);
     }
 
     @GetMapping("/archived")
-    public List<ProductResponse> getArchivedProducts(
-            @PathVariable Long storeId) {
-
-        return productService.getArchivedProducts(storeId);
+    public com.aieyaan.splynt.common.PageResult<ProductResponse> getArchivedProducts(
+            @PathVariable Long storeId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "50") int size) {
+        return productService.getArchivedProducts(storeId, page, size);
     }
 
     @GetMapping("/low-stock")
-    public List<ProductResponse> getLowStockProducts(
-            @PathVariable Long storeId) {
-
-        return productService.getLowStockProducts(storeId);
+    public com.aieyaan.splynt.common.PageResult<ProductResponse> getLowStockProducts(
+            @PathVariable Long storeId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "50") int size) {
+        return productService.getLowStockProducts(storeId, page, size);
     }
 
     @GetMapping("/{productId}")

@@ -41,6 +41,7 @@ public record CreateProductRequest(
                 value = "0.0",
                 inclusive = true,
                 message = "Unit cost cannot be negative")
+        @jakarta.validation.constraints.Digits(integer = 10, fraction = 2)
         BigDecimal unitCost) {
     public CreateProductRequest(String barcode, String name, String brand, String category, int quantity, int reorder, int target, BigDecimal cost) {
         this(barcode, name, brand, category, BigDecimal.valueOf(quantity), BigDecimal.valueOf(reorder), BigDecimal.valueOf(target), cost);

@@ -15,7 +15,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
       - run: python3 scripts/check-secrets.py
+      - run: python3 scripts/check-secrets.py --history
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
         with:
           distribution: temurin
@@ -28,6 +31,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: ./mvnw --batch-mode --no-transfer-progress clean verify
       - run: npm --prefix frontend ci
+      - run: npm --prefix frontend audit --audit-level=high
       - run: npm --prefix frontend test
       - run: npm --prefix frontend run lint
       - run: npm --prefix frontend run build
@@ -53,10 +57,9 @@ jobs:
           distribution: temurin
           java-version: '26'
           cache: maven
-      - name: Verify migrations, schema and database-backed workflows
+      - name: Run the full backend suite on PostgreSQL
         run: >-
-          ./mvnw --batch-mode --no-transfer-progress clean test
-          -Dtest=CloverWebhookQueueTest,CloverWebhookTest,AccountDeletionHttpTest,CloverConnectionIntegrationTest,PlatformSecurityTest,PlatformHttpTest,PlatformBootstrapTest,InquiryEmailQueueTest,CloverSalesBackfillServiceTest,AccountRecoveryMaintenanceTest,AccountRecoveryHttpTest,AccountEmailQueueTest,AccountActionServiceTest,PasswordChangeHttpTest,InventoryIdempotencyTest,StoreSettingsHttpTest,ProductSettingsHttpTest,DecimalInventoryHttpTest,CloverImportReviewHttpTest,AdviceHttpTest,AdviceConcurrencyTest,CloverSalesSyncServiceTest,StoreOnboardingAcceptanceTest
+          ./mvnw --batch-mode --no-transfer-progress clean verify
           -Dspring.datasource.url=jdbc:postgresql://localhost:5432/splynt_test
           -Dspring.test.context.cache.maxSize=8
           -Dspring.datasource.hikari.maximum-pool-size=4
@@ -66,6 +69,8 @@ jobs:
           -Dspring.jpa.hibernate.ddl-auto=validate
           -Dspring.flyway.enabled=true
           -Dspring.docker.compose.enabled=false
+      - name: Fail on skipped or omitted test classes
+        run: python3 scripts/check-surefire-report.py
   container:
     needs: [application, postgres]
     runs-on: ubuntu-24.04

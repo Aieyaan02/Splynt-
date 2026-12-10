@@ -64,6 +64,27 @@ class CloverWebhookQueueTest {
   assertEquals("PENDING",db.queryForObject("select state from clover_webhook_jobs where store_id=?",String.class,second.getStoreId()));
   queue.process(jobs(second.getStoreId()).getFirst());verify(inventory).run(second.getStoreId());
  }
+ @Test void inventoryBurstSharesOneSyncAndAnEventDuringSyncGetsAnotherPass() {
+  var c = connection();
+  var merchant = c.getMerchantId();
+  ingress.receive("queue-test-auth", payload(merchant, "I:first"));
+  var first = jobs(c.getStoreId()).getFirst();
+  assertFalse(queue.due().contains(first));
+  ingress.receive("queue-test-auth", payload(merchant, "IS:second"));
+  when(inventory.run(c.getStoreId())).thenAnswer(call -> {
+   ingress.receive("queue-test-auth", payload(merchant, "I:arrived-during-sync"));
+   return null;
+  }).thenReturn(null);
+  queue.process(first);
+  verify(inventory, times(1)).run(c.getStoreId());
+  var pending = db.queryForList(
+    "select id from clover_webhook_jobs where store_id=? and state='PENDING'",
+    String.class, c.getStoreId());
+  assertEquals(1, pending.size());
+  queue.process(pending.getFirst());
+  verify(inventory, times(2)).run(c.getStoreId());
+ }
+
  @Test void orderUsesExistingSalesImporterWithoutTriggeringInventory(){
   var c=connection();var body=payload(c.getMerchantId(),"O:order123");ingress.receive("queue-test-auth",body);
   var id=jobs(c.getStoreId()).getFirst();queue.process(id);queue.process(id);
@@ -75,8 +96,27 @@ class CloverWebhookQueueTest {
  }
  @Test void failedWorkRemainsRetryable(){
   var c=connection();ingress.receive("queue-test-auth",payload(c.getMerchantId(),"I:item"));var id=jobs(c.getStoreId()).getFirst();
-  when(inventory.run(c.getStoreId())).thenThrow(new IllegalStateException("test failure"));assertThrows(IllegalStateException.class,()->queue.process(id));queue.failed(id);
+  when(inventory.run(c.getStoreId())).thenThrow(new IllegalStateException("test failure"));assertThrows(IllegalStateException.class,()->queue.process(id));
   assertEquals("PENDING",db.queryForObject("select state from clover_webhook_jobs where id=?",String.class,id));assertEquals(1,db.queryForObject("select attempts from clover_webhook_jobs where id=?",Integer.class,id));
+ }
+
+ @Test void activeClaimPreventsDuplicateWorkAndExpiredClaimCanBeRecovered() {
+  var connection = connection();
+  ingress.receive("queue-test-auth", payload(connection.getMerchantId(), "I:item"));
+  var id = jobs(connection.getStoreId()).getFirst();
+  db.update("update clover_webhook_jobs set claim_token='stopped-worker', available_at=? where id=?",
+      java.time.OffsetDateTime.now().plusMinutes(1), id);
+  queue.process(id);
+  verifyNoInteractions(inventory);
+
+  db.update("update clover_webhook_jobs set available_at=? where id=?", java.time.OffsetDateTime.now().minusMinutes(1), id);
+  when(inventory.run(connection.getStoreId())).thenAnswer(call -> {
+   queue.process(id);
+   return null;
+  });
+  queue.process(id);
+  verify(inventory, times(1)).run(connection.getStoreId());
+  assertEquals("DONE", db.queryForObject("select state from clover_webhook_jobs where id=?", String.class, id));
  }
 
  @Autowired org.springframework.web.context.WebApplicationContext context;

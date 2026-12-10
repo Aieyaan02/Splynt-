@@ -23,6 +23,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.Locale;
 
 @Service
@@ -156,7 +157,12 @@ public class AuthService {
             throw new InvalidCredentialsException();
         }
 
-        user.recordSuccessfulLogin();
+        // The password check can overlap a reset or suspension. Update only the
+        // login timestamp, and issue a token only if the account is still current.
+        if (appUserRepository.recordLoginIfCredentialsAreCurrent(
+                user.getId(), user.getCredentialVersion(), OffsetDateTime.now()) != 1) {
+            throw new InvalidCredentialsException();
+        }
 
         GeneratedToken generatedToken =
                 jwtTokenService.generateAccessToken(user);

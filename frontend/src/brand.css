@@ -148,3 +148,12 @@ th { font-weight:500; font-size:9px; background:#f6f8f1; }td { font-size:12px; p
 .connection-logo .brand-symbol { width:28px; height:28px; }
 .connection-logo { width:34px; height:34px; }
 .sample-store-logo { flex:none; }
+
+.sidebar-account-area { min-width: 0; }
+.sidebar .account-toggle { border: 0; padding: 0; cursor: pointer; flex-shrink: 0; }
+.account-toggle > span { display: inline-block; transition: transform 220ms ease; }
+.account-toggle[aria-expanded="true"] > span { transform: rotate(360deg); }
+.sidebar-account-actions:not([hidden]) { display: grid; gap: 4px; margin-top: 8px; }
+.sidebar-account-actions .navigation-item { text-align: left; }
+.sidebar-navigation a.navigation-item { text-decoration: none; }
+@media (prefers-reduced-motion: reduce) { .account-toggle > span { transition: none; } }

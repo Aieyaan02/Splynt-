@@ -1,0 +1,1 @@
+ALTER TABLE restock_requests ADD COLUMN quote_requested BOOLEAN NOT NULL DEFAULT TRUE;

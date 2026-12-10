@@ -59,11 +59,11 @@ class DecimalInventoryHttpTest {
         mvc.perform(get(path() + "/" + product.getId()).with(jwt().jwt(j -> j.subject(owner.getId().toString()))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.quantity").isEmpty())
                 .andExpect(jsonPath("$.stockKnown").value(false)).andExpect(jsonPath("$.lowStock").value(false));
-        assertTrue(products.findLowStockProductsByStoreId(store.getId()).isEmpty());
+        assertTrue(products.findLowStockBoundedByStoreId(store.getId(), org.springframework.data.domain.PageRequest.of(0, 100)).isEmpty());
     }
     @Test void negativeCloverBalanceIsPreservedAndNeedsRestocking() {
         product.setSource(ProductSource.CLOVER); product.reconcileStock(new BigDecimal("-1.25")); products.saveAndFlush(product);
-        assertEquals(1, products.findLowStockProductsByStoreId(store.getId()).size());
+        assertEquals(1, products.findLowStockBoundedByStoreId(store.getId(), org.springframework.data.domain.PageRequest.of(0, 100)).size());
         assertEquals(0, product.calculateBaseReorderQuantity().compareTo(new BigDecimal("3.75")));
     }
     @Test void knownStockCanBeRestoredWithoutChangingThresholds() {

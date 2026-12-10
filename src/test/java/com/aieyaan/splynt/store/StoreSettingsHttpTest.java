@@ -49,6 +49,22 @@ class StoreSettingsHttpTest {
         mvc.perform(get("/api/me").with(jwt().jwt(j -> j.subject(owner.getId().toString()))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.organizations[0].stores[0].name").value("Downtown"));
     }
+    @Test void deliveryAddressIsEditableByManagersOfTheStoreAndHiddenFromOtherMembers() throws Exception {
+        var token = jwt().jwt(j -> j.subject(owner.getId().toString()));
+        String regionalSettings = payload(store.getVersion(), "America/Chicago", "USD");
+        String withAddress = regionalSettings.substring(0, regionalSettings.length() - 1)
+                + ",\"addressLine1\":\"100 Demo Avenue\",\"addressLine2\":\"Suite 2\",\"postalCode\":\"60601\"}";
+        mvc.perform(patch(path()).with(token).contentType("application/json").content(withAddress))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.addressLine1").value("100 Demo Avenue"))
+                .andExpect(jsonPath("$.addressLine2").value("Suite 2")).andExpect(jsonPath("$.postalCode").value("60601"));
+        mvc.perform(patch(path()).with(token).contentType("application/json").content(payload(store.getVersion(), "UTC", "USD")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.addressLine1").value("100 Demo Avenue"));
+        membership.changeRole(MembershipRole.EMPLOYEE);
+        memberships.saveAndFlush(membership);
+        mvc.perform(get(path()).with(token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.addressLine1").doesNotExist())
+                .andExpect(jsonPath("$.addressLine2").doesNotExist()).andExpect(jsonPath("$.postalCode").doesNotExist());
+    }
     @Test void staleVersionCannotOverwriteSettings() throws Exception {
         mvc.perform(patch(path()).with(jwt().jwt(j -> j.subject(owner.getId().toString())))
                 .contentType("application/json").content(payload(999, "America/Chicago", "USD")))

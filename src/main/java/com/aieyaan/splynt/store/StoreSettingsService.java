@@ -21,15 +21,15 @@ public class StoreSettingsService {
         this.stores = stores; this.memberships = memberships; this.users = users; this.products = products; this.connections = connections;
     }
     @Transactional(readOnly = true)
-    public StoreSettingsResponse read(Long storeId) {
-        return StoreSettingsResponse.from(stores.findById(storeId).orElseThrow());
+    public StoreSettingsResponse read(Long storeId, boolean includeStreetAddress) {
+        return StoreSettingsResponse.from(stores.findById(storeId).orElseThrow(), includeStreetAddress);
     }
     public StoreSettingsResponse update(Long storeId, StoreSettingsRequest request) {
         Store store = stores.findLockedById(storeId).filter(Store::isActive).orElseThrow();
         if (request.version() == null) throw new IllegalArgumentException("Store version is required. Reload settings and retry.");
         if (request.version() != store.getVersion()) throw new OptimisticLockingFailureException("Store settings changed. Reload settings before saving.");
         apply(store, request);
-        return StoreSettingsResponse.from(stores.saveAndFlush(store));
+        return StoreSettingsResponse.from(stores.saveAndFlush(store), true);
     }
     public StoreSettingsResponse create(Long organizationId, Long userId, StoreSettingsRequest request) {
         if (users.findById(userId).filter(AppUser::isEnabled).isEmpty()) throw new AccessDeniedException("Account is unavailable");
@@ -39,7 +39,7 @@ public class StoreSettingsService {
                 .orElseThrow(() -> new AccessDeniedException("Only organization owners and admins can add stores"));
         Store store = new Store(membership.getOrganization(), request.name(), "store-" + UUID.randomUUID());
         apply(store, request);
-        return StoreSettingsResponse.from(stores.saveAndFlush(store));
+        return StoreSettingsResponse.from(stores.saveAndFlush(store), true);
     }
     private void apply(Store store, StoreSettingsRequest request) {
         if (!ZoneId.getAvailableZoneIds().contains(request.timezone())) throw new IllegalArgumentException("Choose a valid IANA timezone");
@@ -52,7 +52,13 @@ public class StoreSettingsService {
             throw new IllegalArgumentException("Currency cannot be changed after adding products or connecting Clover. Existing costs cannot be relabeled as another currency.");
         }
         store.updateDetails(request.name(), store.getSlug());
-        store.updateAddress(store.getAddressLine1(), store.getAddressLine2(), request.city(), request.state(), store.getPostalCode(), request.countryCode());
+        store.updateAddress(keepExistingIfOmitted(request.addressLine1(), store.getAddressLine1()),
+                keepExistingIfOmitted(request.addressLine2(), store.getAddressLine2()), request.city(), request.state(),
+                keepExistingIfOmitted(request.postalCode(), store.getPostalCode()), request.countryCode());
         store.updateRegionalSettings(request.timezone(), request.currencyCode());
+    }
+
+    private static String keepExistingIfOmitted(String requested, String existing) {
+        return requested == null ? existing : requested;
     }
 }

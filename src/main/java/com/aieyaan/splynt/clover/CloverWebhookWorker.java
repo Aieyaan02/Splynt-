@@ -9,10 +9,9 @@ public class CloverWebhookWorker {
  public CloverWebhookWorker(CloverWebhookQueue queue){this.queue=queue;}
  @Scheduled(initialDelayString="${splynt.integrations.clover.webhook-delay:5000}",fixedDelayString="${splynt.integrations.clover.webhook-delay:5000}") public void process(){
   for(String id:queue.due())try{queue.process(id);}catch(RuntimeException e){
-   queue.failed(id);
    // Exception messages may contain provider URLs or credentials; log types only.
    Throwable cause=e;for(int depth=0;depth<8&&cause.getCause()!=null;depth++)cause=cause.getCause();
-   org.slf4j.LoggerFactory.getLogger(getClass()).warn("Clover webhook job {} queued for retry or marked failed ({})",id,cause.getClass().getSimpleName());
+   org.slf4j.LoggerFactory.getLogger(getClass()).warn("Clover webhook job {} did not finish ({})",id,cause.getClass().getSimpleName());
   }
  }
 }

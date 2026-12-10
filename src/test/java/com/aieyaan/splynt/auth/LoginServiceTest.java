@@ -8,12 +8,14 @@ import com.aieyaan.splynt.auth.exception.InvalidCredentialsException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,6 +28,9 @@ class LoginServiceTest {
 
     @Autowired
     private JwtDecoder jwtDecoder;
+
+    @Autowired
+    private JdbcTemplate db;
 
     @Test
     void validCredentialsReturnSignedJwt() {
@@ -65,6 +70,8 @@ class LoginServiceTest {
         );
 
         assertTrue(jwt.getExpiresAt().isAfter(jwt.getIssuedAt()));
+        assertNotNull(db.queryForObject("select last_login_at from app_users where id=?",
+                java.time.OffsetDateTime.class, response.userId()));
     }
 
     @Test

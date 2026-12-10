@@ -117,6 +117,35 @@ export interface Product {
     updatedAt: string;
 }
 
+export interface ProductCatalogPage {
+    items: Product[];
+    page: number;
+    size: number;
+    totalItems: number;
+    totalPages: number;
+    hasMore: boolean;
+    categories: string[];
+    totalCategories: number;
+    categoriesHasMore: boolean;
+    summary: {
+        activeProducts: number;
+        lowStockProducts: number;
+        stockedProducts: number;
+        unknownStockProducts: number;
+        inventoryValue: number;
+        hasImportedProducts: boolean;
+        partialInventoryValue: boolean;
+    };
+}
+
+export interface PageResult<T> {
+    items: T[];
+    page: number;
+    size: number;
+    totalItems: number;
+    hasMore: boolean;
+}
+
 export interface CreateProductRequest {
     barcode: string;
     name: string;

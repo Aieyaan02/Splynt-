@@ -73,15 +73,17 @@ public class InventoryController {
     }
 
     @GetMapping("/movements")
-    public ResponseEntity<List<InventoryMovementResponse>>
+    public ResponseEntity<com.aieyaan.splynt.common.PageResult<InventoryMovementResponse>>
             getMovementHistory(
                     @PathVariable Long storeId,
-                    @PathVariable Long productId) {
+                    @PathVariable Long productId,
+                    @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+                    @org.springframework.web.bind.annotation.RequestParam(defaultValue = "50") int size) {
 
-        List<InventoryMovementResponse> movements =
+        var movements =
                 inventoryService.getMovementHistory(
                         storeId,
-                        productId
+                        productId, page, size
                 );
 
         return ResponseEntity.ok(movements);

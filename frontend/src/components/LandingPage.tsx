@@ -36,6 +36,7 @@ export function LandingPage({ signedIn, route }: { signedIn: boolean; route: str
         </nav></header>
         <main id="main-content" tabIndex={-1}>
             <section className="landing-hero">
+                <div className="hero-ambient" aria-hidden="true"><i /><i /><i /></div>
                 <div className="hero-copy"><span className="pill-label"><i /> Built for independent retailers</span>
                     <h1>Know your stock.<br />Plan your next<br /><em>restock.</em></h1>
                     <p>Your shelves have a story. Connect your POS system, see what’s running low, and make your next restock a little simpler.</p>
@@ -52,7 +53,7 @@ export function LandingPage({ signedIn, route }: { signedIn: boolean; route: str
                         {[['water', 'Bottled water', 'Beverages', 4, 20], ['🫒', 'Extra virgin olive oil', 'Pantry', 2, 12], ['🍫', 'Dark chocolate 70%', 'Snacks', 6, 24]].map(([emoji, name, category, stock, target]) => <div className="preview-product" key={name}><span className="product-art">{emoji === 'water' ? <svg width="24" height="34" viewBox="0 0 24 34" fill="none" role="img" aria-label="Water bottle"><rect x="8" y="1" width="8" height="5" rx="1.5" fill="#447ba2" /><path d="M9 6v4l-4 5v15a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3V15l-4-5V6Z" fill="#d3eef4" stroke="#6aabba" strokeWidth="1.3" /><path d="M6 17h12v9H6Z" fill="#80b7d4" /><path d="M9 19h6m-6 3h6" stroke="white" strokeWidth="1.5" strokeLinecap="round" /><path d="M8 28v2" stroke="white" strokeWidth="2" strokeLinecap="round" /></svg> : emoji}</span><div><strong>{name}</strong><small>{category}</small></div><span className="preview-stock">{stock} left<small>Target {target}</small></span></div>)}
                         <div className="preview-bottom"><span className="status-dot" /> Inventory synced <span>✓</span></div>
                     </div>
-                    <div className="floating-note"><span>↗</span><div><strong>Less guesswork.</strong><small>More room to grow.</small></div></div>
+                    <a className="floating-note" href="#/product"><span aria-hidden="true">↗</span><div><strong>Less guesswork.</strong><small>More room to grow.</small></div></a>
                     <span className="art-caption">A calmer way to run your store.</span>
                 </div>
             </section>

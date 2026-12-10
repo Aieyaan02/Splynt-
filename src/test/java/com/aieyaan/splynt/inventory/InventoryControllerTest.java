@@ -112,8 +112,8 @@ class InventoryControllerTest {
 
         when(inventoryService.getMovementHistory(
                 10L,
-                1L
-        )).thenReturn(List.of());
+                1L, 0, 50
+        )).thenReturn(com.aieyaan.splynt.common.PageResult.of(List.of(), 0, 50, 0));
 
         mockMvc.perform(
                         get(
@@ -127,11 +127,11 @@ class InventoryControllerTest {
                                 MediaType.APPLICATION_JSON
                         )
                 )
-                .andExpect(jsonPath("$").isArray())
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(jsonPath("$.items").isArray())
+                .andExpect(jsonPath("$.items.length()").value(0)).andExpect(jsonPath("$.hasMore").value(false));
 
         verify(inventoryService)
-                .getMovementHistory(10L, 1L);
+                .getMovementHistory(10L, 1L, 0, 50);
     }
 
     @Test

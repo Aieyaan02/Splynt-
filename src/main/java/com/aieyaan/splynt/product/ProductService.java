@@ -2,12 +2,19 @@ package com.aieyaan.splynt.product;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Locale;
+import java.math.BigDecimal;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.aieyaan.splynt.product.dto.CreateProductRequest;
 import com.aieyaan.splynt.product.dto.ProductResponse;
+import com.aieyaan.splynt.product.dto.ProductCatalogPage;
+import com.aieyaan.splynt.common.PageResult;
 import com.aieyaan.splynt.product.exception.DuplicateProductException;
 import com.aieyaan.splynt.product.exception.ProductNotFoundException;
 import com.aieyaan.splynt.tenant.Store;
@@ -16,6 +23,7 @@ import com.aieyaan.splynt.tenant.exception.StoreNotFoundException;
 
 @Service
 public class ProductService {
+    private static final int MAX_LIST_ITEMS = 100;
 
     private final ProductRepository productRepository;
     private final StoreRepository storeRepository;
@@ -106,26 +114,81 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> getActiveProducts(Long storeId) {
+    public PageResult<ProductResponse> getActiveProducts(Long storeId, int page, int size) {
         getActiveStore(storeId);
+        validatePage(page, size);
+        var items = productRepository.findActiveBoundedByStoreId(storeId, PageRequest.of(page, size))
+                .stream().map(ProductResponse::from).toList();
+        return PageResult.of(items, page, size, productRepository.countActiveByStoreId(storeId));
+    }
 
-        return productRepository
-                .findAllByStoreIdAndActiveTrueOrderByNameAsc(storeId)
-                .stream()
-                .map(ProductResponse::from)
-                .toList();
+    /** Internal compatibility helper; HTTP callers must use the metadata-bearing page. */
+    @Transactional(readOnly = true)
+    List<ProductResponse> getActiveProducts(Long storeId) { return getActiveProducts(storeId, 0, MAX_LIST_ITEMS).items(); }
+
+    @Transactional(readOnly = true)
+    public PageResult<ProductResponse> getAttentionProducts(Long storeId, int page, int size) {
+        getActiveStore(storeId);
+        validatePage(page, size);
+        var items = productRepository.findAttentionByStoreId(storeId, PageRequest.of(page, size))
+                .stream().map(ProductResponse::from).toList();
+        return PageResult.of(items, page, size, productRepository.countAttentionByStoreId(storeId));
     }
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> getArchivedProducts(Long storeId) {
+    public ProductCatalogPage getCatalog(Long storeId, int page, int size, String query,
+            String stock, String category) {
         getActiveStore(storeId);
+        if (page < 0 || page > 100_000) throw new IllegalArgumentException("Page is out of range");
+        if (size < 1 || size > 100) throw new IllegalArgumentException("Page size must be between 1 and 100");
 
-        return productRepository
-                .findAllByStoreIdAndActiveFalseOrderByNameAsc(storeId)
-                .stream()
-                .map(ProductResponse::from)
-                .toList();
+        String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        if (normalizedQuery.length() > 100) throw new IllegalArgumentException("Search text must be 100 characters or fewer");
+        String normalizedStock = stock == null || stock.isBlank() ? "all" : stock.trim().toLowerCase(Locale.ROOT);
+        if (!List.of("all", "low", "out", "unknown", "attention").contains(normalizedStock))
+            throw new IllegalArgumentException("Unsupported stock filter");
+        String normalizedCategory = category == null ? "" : category.trim();
+        if (normalizedCategory.length() > 120) throw new IllegalArgumentException("Category is too long");
+
+        String escaped = normalizedQuery.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        Page<Product> results = productRepository.searchActiveCatalog(storeId, normalizedQuery,
+                "%" + escaped + "%", normalizedStock, normalizedCategory,
+                PageRequest.of(page, size, Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id"))));
+        ProductCatalogPage.Summary summary = new ProductCatalogPage.Summary(
+                productRepository.countActiveByStoreId(storeId),
+                productRepository.countLowStockByStoreId(storeId),
+                productRepository.countStockedByStoreId(storeId),
+                productRepository.countUnknownStockByStoreId(storeId),
+                Optional.ofNullable(productRepository.sumInventoryValueByStoreId(storeId)).orElse(BigDecimal.ZERO),
+                productRepository.hasImportedProductsByStoreId(storeId),
+                productRepository.hasPartialInventoryValueByStoreId(storeId));
+        var categories = productRepository.findActiveCategories(storeId, PageRequest.of(0, MAX_LIST_ITEMS));
+        long totalCategories = productRepository.countActiveCategories(storeId);
+        return new ProductCatalogPage(results.getContent().stream().map(ProductResponse::from).toList(),
+                results.getNumber(), results.getSize(), results.getTotalElements(), results.getTotalPages(), results.hasNext(),
+                categories, totalCategories, categories.size() < totalCategories, summary);
     }
+
+    @Transactional(readOnly = true)
+    public PageResult<String> getCategories(Long storeId, int page, int size) {
+        getActiveStore(storeId);
+        validatePage(page, size);
+        return PageResult.of(productRepository.findActiveCategories(storeId, PageRequest.of(page, size)), page, size,
+                productRepository.countActiveCategories(storeId));
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<ProductResponse> getArchivedProducts(Long storeId, int page, int size) {
+        getActiveStore(storeId);
+        validatePage(page, size);
+        var items = productRepository.findArchivedBoundedByStoreId(storeId, PageRequest.of(page, size))
+                .stream().map(ProductResponse::from).toList();
+        return PageResult.of(items, page, size, productRepository.countArchivedByStoreId(storeId));
+    }
+
+    /** Internal compatibility helper; HTTP callers must use the metadata-bearing page. */
+    @Transactional(readOnly = true)
+    List<ProductResponse> getArchivedProducts(Long storeId) { return getArchivedProducts(storeId, 0, MAX_LIST_ITEMS).items(); }
 
     @Transactional(readOnly = true)
     public ProductResponse getProductById(
@@ -166,16 +229,22 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> getLowStockProducts(
-            Long storeId) {
+    public PageResult<ProductResponse> getLowStockProducts(Long storeId, int page, int size) {
 
         getActiveStore(storeId);
+        validatePage(page, size);
+        var items = productRepository.findLowStockBoundedByStoreId(storeId, PageRequest.of(page, size))
+                .stream().map(ProductResponse::from).toList();
+        return PageResult.of(items, page, size, productRepository.countLowStockByStoreId(storeId));
+    }
 
-        return productRepository
-                .findLowStockProductsByStoreId(storeId)
-                .stream()
-                .map(ProductResponse::from)
-                .toList();
+    /** Internal compatibility helper; HTTP callers must use the metadata-bearing page. */
+    @Transactional(readOnly = true)
+    List<ProductResponse> getLowStockProducts(Long storeId) { return getLowStockProducts(storeId, 0, MAX_LIST_ITEMS).items(); }
+
+    private static void validatePage(int page, int size) {
+        if (page < 0 || page > 100_000) throw new IllegalArgumentException("Page is out of range");
+        if (size < 1 || size > MAX_LIST_ITEMS) throw new IllegalArgumentException("Page size must be between 1 and " + MAX_LIST_ITEMS);
     }
 
     @Transactional

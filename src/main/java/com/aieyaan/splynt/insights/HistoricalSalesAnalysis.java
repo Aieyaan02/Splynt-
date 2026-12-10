@@ -59,9 +59,11 @@ public final class HistoricalSalesAnalysis {
             }
         }
         List<ProductComparison> productComparisons = new ArrayList<>();
+        long totalProductComparisons = 0;
         Month recent = months.getLast(), previous = months.get(11);
         if (recent.complete() && previous.complete()) {
             Bucket a = buckets.get(until.minusMonths(1)), b = buckets.get(until.minusMonths(13));
+            totalProductComparisons = a.products.keySet().stream().filter(catalog::containsKey).count();
             a.products.entrySet().stream().filter(e -> catalog.containsKey(e.getKey()))
                     .sorted(Comparator.<Map.Entry<Long, BigDecimal>>comparingInt(e -> a.productOrders.get(e.getKey()).size()).reversed().thenComparing(Map.Entry::getKey)).limit(10).forEach(entry -> {
                         Long id = entry.getKey(); BigDecimal prior = b.products.getOrDefault(id, BigDecimal.ZERO);
@@ -80,7 +82,8 @@ public final class HistoricalSalesAnalysis {
                 ? "Recurring calendar-month patterns need 24 fully covered months with at least 30 included orders in each month. Available month comparisons are descriptive only."
                 : patterns.isEmpty() ? "Two full annual cycles are available, but no month repeats a higher/lower pattern under the stated rule."
                 : "Some calendar months repeat a higher/lower pattern across two annual cycles. This is exploratory evidence, not proof of seasonal demand or a forecast.";
-        return new History((int) months.stream().filter(Month::complete).count(), twoCycles, months, comparisons, patterns, productComparisons, status,
+        return new History((int) months.stream().filter(Month::complete).count(), twoCycles, months, comparisons, patterns, productComparisons,
+                (int) totalProductComparisons, totalProductComparisons > productComparisons.size(), status,
                 "Completed calendar months in the store timezone only. Missing coverage is unknown, not zero sales. Store-wide year-over-year changes compare distinct included orders per calendar day, accounting for month length and leap years. Recurring patterns require both monthly daily rates to be at least 20% above or below their respective 12-month daily averages. Product comparisons retain each product’s quantity unit and need 10 included orders per product in both periods. These are sample-size heuristics, not statistical significance tests; promotions, stockouts, assortment changes and store closures are not controlled.", "ORDERS");
     }
     private static BigDecimal daily(BigDecimal units, int days) { return units.divide(BigDecimal.valueOf(days), 3, RoundingMode.HALF_UP); }
@@ -104,5 +107,6 @@ public final class HistoricalSalesAnalysis {
     public record ProductComparison(Long productId, String name, String month, String previousMonth, BigDecimal units, BigDecimal previousUnits,
             int orders, int previousOrders, boolean sufficient, BigDecimal dailyUnitsChangePercent, String unit) {}
     public record History(int completeMonths, boolean sufficientForRecurringPatterns, List<Month> months, List<Comparison> comparisons,
-            List<Pattern> recurringPatterns, List<ProductComparison> productComparisons, String status, String methodology, String metric) {}
+            List<Pattern> recurringPatterns, List<ProductComparison> productComparisons, int totalProductComparisons,
+            boolean productComparisonsHasMore, String status, String methodology, String metric) {}
 }

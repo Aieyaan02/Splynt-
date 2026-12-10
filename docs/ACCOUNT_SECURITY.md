@@ -40,13 +40,17 @@ SMTP configuration follows [Spring Boot's email documentation](https://docs.spri
 The following endpoints support the browser recovery pages:
 
 - `GET /api/auth/recovery/status` reports whether email delivery is configured.
-- `POST /api/auth/password-reset/request` and `/api/auth/email-verification/request` accept `{ "email": "..." }` and return the same 202 message for eligible, unknown, disabled, already-verified or throttled addresses. No raw token is returned. Disabled delivery returns 503 without queuing.
+- `POST /api/auth/password-reset/request` and `/api/auth/email-verification/request` accept `{ "email": "..." }`. When delivery is configured, eligible, unknown, disabled-account, already-verified or per-email-throttled requests receive the same 202 message. No raw token is returned. When delivery is not configured, all requests receive 503 without queuing.
 - `POST /api/auth/password-reset/confirm` accepts `{ "token": "...", "password": "..." }`.
 - `POST /api/auth/email-verification/confirm` accepts `{ "token": "..." }`.
 
 Confirmation uses POST, validates input and consumes the token atomically. It does not require an existing login. A configured delivery provider is needed to request a new email; existing valid links can still be redeemed during a delivery outage.
 
-V21 adds a shared database guard and request ledger. Requests are limited to three per normalized email per hour across both purposes, and twenty accepted requests per minute globally, including unknown addresses. A pessimistic database lock serializes admission across replicas. Ledger entries store an email hash, not the submitted address, and expire after an hour during subsequent requests. Rate-limited requests have the same response as other eligible-shaped requests; no guarantee of constant response timing is made. Edge request limits are still appropriate for high-volume abuse because application requests reach the database. Queue and token cleanup are described below.
+V21 adds a shared database guard and request ledger. Requests are limited to three per normalized email per hour across both purposes. The former platform-wide 20-per-minute cap was removed because one requester could block other users. A per-IP application limit also applies; Render proxy depth is configured with `SPLYNT_TRUSTED_PROXY_HOPS` (default `1`), and IPv6 IP buckets group addresses by `/64`. A pessimistic database lock serializes admission across replicas. Ledger entries store an email hash, not the submitted address, and expire after an hour via scheduled cleanup. Rate-limited requests have the same response as other eligible-shaped requests; no guarantee of constant response timing is made. Edge request limits are still appropriate for high-volume abuse because application requests reach the database. Queue and token cleanup are described below.
+
+## Registration email enumeration
+
+Public registration currently returns a distinct conflict response when an email is already registered; a successful new registration returns account/workspace details. An unauthenticated caller can therefore determine whether an address has an account. Recovery email delivery is currently disabled by default, so registration has not been changed to a generic, email-confirmed workflow yet. Treat this as a known launch limitation. Before enabling public production signup, implement a uniform response and timing for both cases, send a confirmation link, and add an HTTP test comparing status, headers and response body for new and existing addresses. Do not claim registration is enumeration-resistant until that test passes.
 
 ## Browser flow
 

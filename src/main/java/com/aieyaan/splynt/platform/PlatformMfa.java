@@ -45,8 +45,9 @@ public class PlatformMfa {
  }
  private void guard(long id,long credentialVersion){
   var row=db.queryForMap("select enabled,email_verified,credential_version from app_users where id=? for update",id);
-  if(!Boolean.TRUE.equals(row.get("enabled")) || !Boolean.TRUE.equals(row.get("email_verified")) || ((Number)row.get("credential_version")).longValue()!=credentialVersion || db.queryForObject("select count(*) from platform_admin where user_id=?",Integer.class,id)!=1)throw invalid();
+  if(!Boolean.TRUE.equals(row.get("enabled")) || !Boolean.TRUE.equals(row.get("email_verified")) || ((Number)row.get("credential_version")).longValue()!=credentialVersion || db.queryForObject("select count(*) from platform_admin where user_id=?",Integer.class,id)!=1)
+   throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Sign in again before verifying");
  }
  private static String hash(String value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}catch(Exception e){throw new IllegalStateException(e);}}
- private static ResponseStatusException invalid(){return new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid or expired code");}
+ private static IllegalArgumentException invalid(){return new IllegalArgumentException("Invalid or expired code");}
 }

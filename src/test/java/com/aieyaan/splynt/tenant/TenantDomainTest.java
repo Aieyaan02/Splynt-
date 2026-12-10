@@ -99,10 +99,8 @@ class TenantDomainTest {
         assertNull(user.getLastLoginAt());
 
         user.markEmailVerified();
-        user.recordSuccessfulLogin();
 
         assertTrue(user.isEmailVerified());
-        assertTrue(user.getLastLoginAt() != null);
     }
 
     @Test

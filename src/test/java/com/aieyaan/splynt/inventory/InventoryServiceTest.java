@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -260,11 +261,8 @@ class InventoryServiceTest {
                 1L
         )).thenReturn(Optional.of(product));
 
-        when(movementRepository
-                .findAllByProduct_Store_IdAndProduct_IdOrderByCreatedAtDesc(
-                        10L,
-                        1L
-                ))
+        when(movementRepository.findByProduct_Store_IdAndProduct_IdOrderByCreatedAtDesc(
+                10L, 1L, PageRequest.of(0, 100)))
                 .thenReturn(List.of());
 
         List<InventoryMovementResponse> response =
@@ -275,11 +273,8 @@ class InventoryServiceTest {
 
         assertEquals(0, response.size());
 
-        verify(movementRepository)
-                .findAllByProduct_Store_IdAndProduct_IdOrderByCreatedAtDesc(
-                        10L,
-                        1L
-                );
+        verify(movementRepository).findByProduct_Store_IdAndProduct_IdOrderByCreatedAtDesc(
+                10L, 1L, PageRequest.of(0, 100));
     }
 
     private Product createProduct() {

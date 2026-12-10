@@ -89,4 +89,22 @@ class HistoricalSalesAnalysisTest {
         assertNull(product.units()); assertNull(product.previousUnits()); assertNull(product.dailyUnitsChangePercent());
     }
 
+    @Test void historicalProductComparisonReportsTheCountBeyondItsTenItemCap() {
+        List<SalesEvent> rows = new ArrayList<>();
+        Map<Long, Product> catalog = new HashMap<>();
+        for (long productId = 1; productId <= 12; productId++) {
+            Product product = mock(Product.class);
+            when(product.getName()).thenReturn("Product " + productId);
+            catalog.put(productId, product);
+            for (int year : new int[] {2025, 2026}) for (int order = 0; order < 10; order++)
+                rows.add(new SalesEvent(1L, productId, year + "-" + productId + "-" + order, "line", BigDecimal.ONE,
+                        OffsetDateTime.parse(year + "-09-10T16:00:00Z")));
+        }
+        var result = HistoricalSalesAnalysis.calculate(rows, catalog, zone,
+                OffsetDateTime.parse("2024-01-01T05:00:00Z"), LocalDate.of(2026, 10, 1));
+        assertEquals(10, result.productComparisons().size());
+        assertEquals(12, result.totalProductComparisons());
+        assertTrue(result.productComparisonsHasMore());
+    }
+
 }
